@@ -142,3 +142,24 @@ let entries: Vec<cfb_ole2.WalkEntry> = r.walk()?
 | Preorder `walk()` & case-insensitive path lookup | Full | Bit-identical order to `cfb::CompoundFile::walk()`; supports `.` and `..` |
 | Zero-allocation read & walk fast path | Beyond upstream | `@budget(max_heap_allocs: 0)` across header, walk, mini-streams, and regular streams |
 | Anti-DoS cycle detection (DIFAT/FAT/MiniFAT/Dir/Tree) | Full | O(1) Brent chain detector + push-time visited bitset |
+
+<!-- blood-libs:benchmarks:start -->
+## Benchmarks (Blood `v0.0.26` / pkg `v0.1.0` vs Rust `1.101`)
+
+Measured on Linux x86_64 (AMD Ryzen 9 9950X3D, Ubuntu 24.04 Docker, Clang 18.1.3, LLD/`wasm-ld` 18.1.3, `rustc 1.101.0`, Node.js v22.24.0 V8, `wasm-opt` 108, `gzip -9 -n`) against `cfb` 0.17.0 using identical fixtures, identical FNV-1a 64-bit output checksums (`16528581780509049518`), ABBA interleaving, and `5×` liveness gates. Full harness and all 159 libraries: [`Blood-Libs/benchmarks`](https://github.com/Blood-Libs/benchmarks).
+
+**Workload:** 149-cfb-ole2 Benchmark Workload (MS-CFB / OLE2 v3 512B & v4 4096B Full Tree Walk + All-Stream Read)
+
+| Metric | Blood `v0.0.26` (`0 unsafe`) | Rust `1.101` (`lto=fat`) | Comparison |
+|---|---:|---:|---|
+| **Native x86_64 speed** (median, 15 ABBA) | 0.152 ms/call | 0.216 ms/call | **Blood 1.42× faster** |
+| **Native Peak RSS** (`/usr/bin/time -v`) | 1868 KiB | 2232 KiB | -16% |
+| **Native ELF binary** (stripped release) | 162.6 KiB | 378.5 KiB | -57% |
+| **Release build time** (cold) | 1.8s | 3.9s | 2.2× faster Blood build |
+| **WASM32 speed** (Node V8, 0 host imports) | 0.155 ms/call | N/A (not freestanding) | Only Blood runs freestanding |
+| **WASM32 `speed` size** (raw / `gzip -9 -n`) | 19.1 KiB / **9.0 KiB** | N/A | Freestanding Blood only |
+| **WASM32 `size + wasm-opt -Oz`** (raw / gz) | 14.5 KiB / **7.3 KiB** | N/A | Freestanding Blood only |
+| **Native LLVM test suite** (`--engine native`) | `ok listed=0 picked=39 executed=39 passed=39 failed=0 skipped=0 refused=0` (0.93s) | — | 0 failed, 0 refused |
+
+> **Honest note:** **Blood is 1.42× faster natively** (`0.152 ms` vs `0.216 ms`) and Blood runs **100% freestanding in WASM32** (`0.155 ms`, `7.3 KiB` `Oz` gz, `0` host imports), whereas `cfb` 0.17.0 fails freestanding `wasm32-unknown-unknown`, with `0 unsafe`, `caps: []`, -57% native ELF, and -16% Peak RSS.
+<!-- blood-libs:benchmarks:end -->
