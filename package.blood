@@ -1,0 +1,12 @@
+/// Pure Blood zero-allocation codec for Microsoft Compound File Binary Format
+/// (MS-CFB / OLE2 v3 512-byte sectors & v4 4096-byte sectors) — FAT, DIFAT,
+/// MiniFAT, MiniStream, UTF-16LE Red-Black directory tree, cycle-safe zero-copy
+/// stream chunk iteration, and full v3/v4 writer.
+/// Zero capabilities (`caps: []`), zero `unsafe`, zero external dependencies,
+/// freestanding `wasm32-unknown-unknown` compatible.
+Package {
+    name: "cfb_ole2"
+    version: "0.1.0"
+    src: "."
+    caps: []
+}

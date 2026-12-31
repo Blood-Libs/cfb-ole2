@@ -1,0 +1,766 @@
+/// Complete MS-CFB / OLE2 v3 (512B sectors) and v4 (4096B sectors) writer (`CfbWriter`).
+///
+/// Builds 100% spec-compliant compound files with Root Storage, arbitrary nested storages,
+/// automatic regular (`>= 4096` B) vs mini-stream (`< 4096` B) placement, MiniStream +
+/// MiniFAT packing, perfectly balanced Red-Black sibling trees in exact MS-CFB UTF-16LE
+/// shortlex case-insensitive order, FAT + extended DIFAT (`> 109` FAT sectors), and
+/// canonical v3/v4 headers.
+namespace cfb_ole2
+
+priv struct WriterNode {
+    priv name_utf16: [u8; 64]
+    priv name_utf16_bytes: u64
+    priv obj_type: ObjType
+    priv color: NodeColor
+    priv parent_id: u32
+    priv left_sibling: u32
+    priv right_sibling: u32
+    priv child: u32
+    priv clsid: [u8; 16]
+    priv state_bits: u32
+    priv creation_time: u64
+    priv modified_time: u64
+    priv payload_off: u64
+    priv payload_len: u64
+    priv start_sector: u32
+}
+
+/// Pure Blood MS-CFB / OLE2 v3 & v4 compound file encoder.
+pub struct CfbWriter {
+    priv version: CfbVersion
+    priv nodes: Vec<WriterNode>
+    priv payloads: std.bytes.Bytes
+}
+
+/// Create a new `CfbWriter` targeting the specified MS-CFB version (`V3` or `V4`).
+pub fn CfbWriter.new(version: CfbVersion) -> CfbWriter {
+    let nodes: Vec<WriterNode> = Vec.new<WriterNode>()
+    let root_name: [u8; 64] = [0u8; 64]
+    // "Root Entry" in UTF-16LE (10 code units = 20 bytes)
+    let rchars: [u8; 10] = [82u8, 111u8, 111u8, 116u8, 32u8, 69u8, 110u8, 116u8, 114u8, 121u8]
+    let i: u64 = 0u64
+    while i < 10u64 {
+        root_name[i * 2u64] = rchars[i]
+        i += 1u64
+    }
+    nodes.push(WriterNode {
+        name_utf16: root_name,
+        name_utf16_bytes: 20u64,
+        obj_type: .RootStorage,
+        color: .Black,
+        parent_id: ROOT_STREAM_ID,
+        left_sibling: NO_STREAM,
+        right_sibling: NO_STREAM,
+        child: NO_STREAM,
+        clsid: [0u8; 16],
+        state_bits: 0u32,
+        creation_time: 0u64,
+        modified_time: 0u64,
+        payload_off: 0u64,
+        payload_len: 0u64,
+        start_sector: ENDOFCHAIN,
+    })
+    CfbWriter {
+        version,
+        nodes,
+        payloads: std.bytes.Bytes.new(),
+    }
+}
+
+/// Create a new MS-CFB Version 3 (512-byte sectors) writer.
+pub fn CfbWriter.new_v3() -> CfbWriter {
+    CfbWriter.new(.V3)
+}
+
+/// Create a new MS-CFB Version 4 (4096-byte sectors) writer.
+pub fn CfbWriter.new_v4() -> CfbWriter {
+    CfbWriter.new(.V4)
+}
+
+/// Set the 16-byte CLSID on the Root Storage entry.
+pub fn CfbWriter.set_root_clsid(mut w: CfbWriter, clsid: [u8; 16]) {
+    w.nodes[0u64].clsid = clsid
+}
+
+/// Set creation and modification FILETIME timestamps on the Root Storage entry.
+pub fn CfbWriter.set_root_timestamps(mut w: CfbWriter, created: u64, modified: u64) {
+    w.nodes[0u64].creation_time = created
+    w.nodes[0u64].modified_time = modified
+}
+
+/// Set user-defined state bits on the Root Storage entry.
+pub fn CfbWriter.set_root_state_bits(mut w: CfbWriter, state_bits: u32) {
+    w.nodes[0u64].state_bits = state_bits
+}
+
+priv fn find_writer_child(w: CfbWriter, parent_id: u32, name_utf16: [u8]) -> Option<u32> {
+    let i: u64 = 1u64
+    let n: u64 = w.nodes.len()
+    while i < n {
+        if w.nodes[i].parent_id == parent_id {
+            let nl: u64 = w.nodes[i].name_utf16_bytes
+            if compare_cfb_names_utf16le(w.nodes[i].name_utf16[0u64..nl], name_utf16) == 0i32 {
+                return .Some(i.to_u32())
+            }
+        }
+        i += 1u64
+    }
+    .None
+}
+
+priv fn resolve_parent_for_write(
+    mut w: CfbWriter,
+    path: str,
+    create_parents: bool,
+) -> (u32, [u8; 64], u64) fails { CfbError } {
+    let pb: [u8] = path
+    let n: u64 = pb.len()
+    let pos: u64 = 0u64
+    let seg_starts: Vec<u64> = Vec.new<u64>()
+    let seg_ends: Vec<u64> = Vec.new<u64>()
+
+    while pos < n {
+        while pos < n && pb[pos] == 47u8 {
+            pos += 1u64
+        }
+        if pos >= n {
+            break
+        }
+        let s0: u64 = pos
+        while pos < n && pb[pos] != 47u8 {
+            pos += 1u64
+        }
+        let seg: [u8] = pb[s0..pos]
+        if seg.len() == 1u64 && seg[0u64] == 46u8 {
+            // skip "."
+        } else if seg.len() == 2u64 && seg[0u64] == 46u8 && seg[1u64] == 46u8 {
+            if seg_starts.is_empty() {
+                fail .InvalidPath
+            }
+            let _ = seg_starts.pop() catch { std.NotFound => fail .InvalidPath }
+            let _ = seg_ends.pop() catch { std.NotFound => fail .InvalidPath }
+        } else {
+            seg_starts.push(s0)
+            seg_ends.push(pos)
+        }
+    }
+
+    let num_segs: u64 = seg_starts.len()
+    if num_segs == 0u64 {
+        fail .InvalidPath
+    }
+
+    let parent_id: u32 = ROOT_STREAM_ID
+    let idx: u64 = 0u64
+    while idx + 1u64 < num_segs {
+        let seg: [u8] = pb[seg_starts[idx]..seg_ends[idx]]
+        let ubuf: [u8; 64] = [0u8; 64]
+        let ulen: u64 = encode_utf8_name_utf16le(seg, mut ubuf, false)?
+        match find_writer_child(w, parent_id, ubuf[0u64..ulen]) {
+            .Some(cid) => {
+                if w.nodes[cid.to_u64()].obj_type != .Storage {
+                    fail .NotAStorage { entry_id: cid }
+                }
+                parent_id = cid
+            },
+            .None => {
+                if !create_parents {
+                    fail .NotFound
+                }
+                let new_id: u32 = w.nodes.len().to_u32()
+                w.nodes.push(WriterNode {
+                    name_utf16: ubuf,
+                    name_utf16_bytes: ulen,
+                    obj_type: .Storage,
+                    color: .Black,
+                    parent_id,
+                    left_sibling: NO_STREAM,
+                    right_sibling: NO_STREAM,
+                    child: NO_STREAM,
+                    clsid: [0u8; 16],
+                    state_bits: 0u32,
+                    creation_time: 0u64,
+                    modified_time: 0u64,
+                    payload_off: 0u64,
+                    payload_len: 0u64,
+                    start_sector: 0u32,
+                })
+                parent_id = new_id
+            },
+        }
+        idx += 1u64
+    }
+
+    let last_seg: [u8] = pb[seg_starts[num_segs - 1u64]..seg_ends[num_segs - 1u64]]
+    let leaf_buf: [u8; 64] = [0u8; 64]
+    let leaf_len: u64 = encode_utf8_name_utf16le(last_seg, mut leaf_buf, false)?
+    (parent_id, leaf_buf, leaf_len)
+}
+
+/// Create a nested storage at `path` (its parent storage must already exist).
+pub fn CfbWriter.create_storage(mut w: CfbWriter, path: str) -> u32 fails { CfbError } {
+    let resolved: (u32, [u8; 64], u64) = resolve_parent_for_write(mut w, path, false)?
+    let parent_id: u32 = resolved.0
+    let leaf_buf: [u8; 64] = resolved.1
+    let leaf_len: u64 = resolved.2
+    match find_writer_child(w, parent_id, leaf_buf[0u64..leaf_len]) {
+        .Some(_) => fail .DuplicateEntry,
+        .None => {},
+    }
+    let new_id: u32 = w.nodes.len().to_u32()
+    w.nodes.push(WriterNode {
+        name_utf16: leaf_buf,
+        name_utf16_bytes: leaf_len,
+        obj_type: .Storage,
+        color: .Black,
+        parent_id,
+        left_sibling: NO_STREAM,
+        right_sibling: NO_STREAM,
+        child: NO_STREAM,
+        clsid: [0u8; 16],
+        state_bits: 0u32,
+        creation_time: 0u64,
+        modified_time: 0u64,
+        payload_off: 0u64,
+        payload_len: 0u64,
+        start_sector: 0u32,
+    })
+    new_id
+}
+
+/// Create a nested storage at `path` and any missing intermediate parent storages.
+pub fn CfbWriter.create_storage_all(mut w: CfbWriter, path: str) -> u32 fails { CfbError } {
+    let resolved: (u32, [u8; 64], u64) = resolve_parent_for_write(mut w, path, true)?
+    let parent_id: u32 = resolved.0
+    let leaf_buf: [u8; 64] = resolved.1
+    let leaf_len: u64 = resolved.2
+    match find_writer_child(w, parent_id, leaf_buf[0u64..leaf_len]) {
+        .Some(existing) => {
+            if w.nodes[existing.to_u64()].obj_type != .Storage {
+                fail .NotAStorage { entry_id: existing }
+            }
+            return existing
+        },
+        .None => {},
+    }
+    let new_id: u32 = w.nodes.len().to_u32()
+    w.nodes.push(WriterNode {
+        name_utf16: leaf_buf,
+        name_utf16_bytes: leaf_len,
+        obj_type: .Storage,
+        color: .Black,
+        parent_id,
+        left_sibling: NO_STREAM,
+        right_sibling: NO_STREAM,
+        child: NO_STREAM,
+        clsid: [0u8; 16],
+        state_bits: 0u32,
+        creation_time: 0u64,
+        modified_time: 0u64,
+        payload_off: 0u64,
+        payload_len: 0u64,
+        start_sector: 0u32,
+    })
+    new_id
+}
+
+/// Set CLSID, state bits, and FILETIME timestamps on an existing storage entry ID.
+pub fn CfbWriter.set_storage_meta(
+    mut w: CfbWriter,
+    entry_id: u32,
+    clsid: [u8; 16],
+    state_bits: u32,
+    creation_time: u64,
+    modified_time: u64,
+) fails { CfbError } {
+    if entry_id.to_u64() >= w.nodes.len() {
+        fail .NotFound
+    }
+    let t: ObjType = w.nodes[entry_id.to_u64()].obj_type
+    if t != .Storage && t != .RootStorage {
+        fail .NotAStorage { entry_id }
+    }
+    w.nodes[entry_id.to_u64()].clsid = clsid
+    w.nodes[entry_id.to_u64()].state_bits = state_bits
+    w.nodes[entry_id.to_u64()].creation_time = creation_time
+    w.nodes[entry_id.to_u64()].modified_time = modified_time
+}
+
+/// Add a stream at `path` (its parent storage must already exist).
+///
+/// Streams with `0 < data.len() < 4096` are automatically stored in the Root MiniStream
+/// and indexed by MiniFAT; streams with `data.len() >= 4096` use regular FAT sectors.
+pub fn CfbWriter.add_stream(
+    mut w: CfbWriter,
+    path: str,
+    data: [u8],
+) -> u32 fails { CfbError } {
+    add_stream_internal(mut w, path, data, false)?
+}
+
+/// Add a stream at `path`, automatically creating any missing intermediate storages.
+pub fn CfbWriter.add_stream_all(
+    mut w: CfbWriter,
+    path: str,
+    data: [u8],
+) -> u32 fails { CfbError } {
+    add_stream_internal(mut w, path, data, true)?
+}
+
+priv fn add_stream_internal(
+    mut w: CfbWriter,
+    path: str,
+    data: [u8],
+    create_parents: bool,
+) -> u32 fails { CfbError } {
+    if w.version == .V3 && data.len() > 0xFFFF_FFFFu64 {
+        fail .InvalidDirEntry { entry_id: w.nodes.len().to_u32() }
+    }
+    let resolved: (u32, [u8; 64], u64) = resolve_parent_for_write(mut w, path, create_parents)?
+    let parent_id: u32 = resolved.0
+    let leaf_buf: [u8; 64] = resolved.1
+    let leaf_len: u64 = resolved.2
+    match find_writer_child(w, parent_id, leaf_buf[0u64..leaf_len]) {
+        .Some(_) => fail .DuplicateEntry,
+        .None => {},
+    }
+    let payload_off: u64 = w.payloads.len()
+    let payload_len: u64 = data.len()
+    if payload_len > 0u64 {
+        w.payloads.push_bytes(data)
+    }
+    let new_id: u32 = w.nodes.len().to_u32()
+    w.nodes.push(WriterNode {
+        name_utf16: leaf_buf,
+        name_utf16_bytes: leaf_len,
+        obj_type: .Stream,
+        color: .Black,
+        parent_id,
+        left_sibling: NO_STREAM,
+        right_sibling: NO_STREAM,
+        child: NO_STREAM,
+        clsid: [0u8; 16],
+        state_bits: 0u32,
+        creation_time: 0u64,
+        modified_time: 0u64,
+        payload_off,
+        payload_len,
+        start_sector: ENDOFCHAIN,
+    })
+    new_id
+}
+
+// ---------------------------------------------------------------------------
+// Red-Black Tree Construction & Sector Layout Serialization
+// ---------------------------------------------------------------------------
+
+priv fn sort_children_cfb(mut kids: Vec<u32>, nodes: Vec<WriterNode>) {
+    // Insertion sort in exact MS-CFB shortlex UTF-16 case-insensitive order.
+    let i: u64 = 1u64
+    let n: u64 = kids.len()
+    while i < n {
+        let key: u32 = kids[i]
+        let key_len: u64 = nodes[key.to_u64()].name_utf16_bytes
+        let key_bytes: [u8] = nodes[key.to_u64()].name_utf16[0u64..key_len]
+        let j: u64 = i
+        while j > 0u64 {
+            let prev: u32 = kids[j - 1u64]
+            let prev_len: u64 = nodes[prev.to_u64()].name_utf16_bytes
+            let prev_bytes: [u8] = nodes[prev.to_u64()].name_utf16[0u64..prev_len]
+            if compare_cfb_names_utf16le(prev_bytes, key_bytes) > 0i32 {
+                kids[j] = prev
+                j -= 1u64
+            } else {
+                break
+            }
+        }
+        kids[j] = key
+        i += 1u64
+    }
+}
+
+priv fn build_rb_subtree(
+    kids: Vec<u32>,
+    lo: u64,
+    hi: u64,
+    depth: u64,
+    max_depth: u64,
+    is_full: bool,
+    mut nodes: Vec<WriterNode>,
+) -> u32 {
+    if lo >= hi {
+        return NO_STREAM
+    }
+    let mid: u64 = lo + (hi - lo) / 2u64
+    let nid: u32 = kids[mid]
+    let left: u32 = build_rb_subtree(kids, lo, mid, depth + 1u64, max_depth, is_full, mut nodes)
+    let right: u32 = build_rb_subtree(kids, mid + 1u64, hi, depth + 1u64, max_depth, is_full, mut nodes)
+    let color: NodeColor = if !is_full && depth == max_depth {
+        .Red
+    } else {
+        .Black
+    }
+    nodes[nid.to_u64()].left_sibling = left
+    nodes[nid.to_u64()].right_sibling = right
+    nodes[nid.to_u64()].color = color
+    nid
+}
+
+priv fn push_zeros(mut out: std.bytes.Bytes, count: u64) {
+    let i: u64 = 0u64
+    while i + 8u64 <= count {
+        out.push_u64_le(0u64)
+        i += 8u64
+    }
+    while i < count {
+        out.push_byte(0u8)
+        i += 1u64
+    }
+}
+
+priv fn write_dir_entry_bytes(mut out: std.bytes.Bytes, node: WriterNode) {
+    // 64 bytes UTF-16LE name (zero-padded, including NUL terminator)
+    out.push_bytes(node.name_utf16[0u64..64u64])
+    // Name length in bytes including trailing UTF-16 NUL
+    out.push_u16_le((node.name_utf16_bytes + 2u64).to_u16())
+    out.push_byte(node.obj_type.to_u8())
+    out.push_byte(node.color.to_u8())
+    out.push_u32_le(node.left_sibling)
+    out.push_u32_le(node.right_sibling)
+    out.push_u32_le(node.child)
+    out.push_bytes(node.clsid[0u64..16u64])
+    out.push_u32_le(node.state_bits)
+    out.push_u64_le(node.creation_time)
+    out.push_u64_le(node.modified_time)
+    out.push_u32_le(node.start_sector)
+    out.push_u64_le(node.payload_len)
+}
+
+priv fn write_unallocated_dir_entry(mut out: std.bytes.Bytes) {
+    // MS-CFB §2.6.3: all zeroes except left_sibling, right_sibling, child = NO_STREAM.
+    push_zeros(mut out, 68u64)
+    out.push_u32_le(NO_STREAM)
+    out.push_u32_le(NO_STREAM)
+    out.push_u32_le(NO_STREAM)
+    push_zeros(mut out, 48u64)
+}
+
+/// Serialize all storages, streams, Red-Black directory trees, MiniStream, MiniFAT,
+/// FAT, DIFAT, and canonical header into a valid MS-CFB binary file.
+pub fn CfbWriter.finish(move w: CfbWriter) -> Vec<u8> {
+    let version: CfbVersion = w.version
+    let slen: u64 = version.sector_len()
+    let fat_per_sec: u64 = version.fat_entries_per_sector().to_u64()
+    let dir_per_sec: u64 = version.dir_entries_per_sector().to_u64()
+    let nodes: Vec<WriterNode> = w.nodes
+    let payloads: Vec<u8> = w.payloads.into_vec()
+    let num_nodes: u64 = nodes.len()
+
+    // 1. Build perfectly balanced MS-CFB Red-Black sibling trees for every storage.
+    let p: u64 = 0u64
+    while p < num_nodes {
+        let pt: ObjType = nodes[p].obj_type
+        if pt == .RootStorage || pt == .Storage {
+            let kids: Vec<u32> = Vec.new<u32>()
+            let c: u64 = 1u64
+            while c < num_nodes {
+                if nodes[c].parent_id == p.to_u32() {
+                    kids.push(c.to_u32())
+                }
+                c += 1u64
+            }
+            let k: u64 = kids.len()
+            if k > 0u64 {
+                sort_children_cfb(mut kids, nodes)
+                let max_depth: u64 = 0u64
+                let pow: u64 = 1u64
+                while (pow << 1u64) <= k {
+                    pow = pow << 1u64
+                    max_depth += 1u64
+                }
+                let is_full: bool = k == ((pow << 1u64) - 1u64)
+                let root_child: u32 = build_rb_subtree(
+                    kids,
+                    0u64,
+                    k,
+                    0u64,
+                    max_depth,
+                    is_full,
+                    mut nodes,
+                )
+                nodes[p].child = root_child
+            }
+        }
+        p += 1u64
+    }
+
+    // 2. Pack all mini-streams (0 < len < 4096) into MiniStream + MiniFAT.
+    let mini_stream_buf: std.bytes.Bytes = std.bytes.Bytes.new()
+    let minifat_entries: Vec<u32> = Vec.new<u32>()
+    let reg_stream_sectors_total: u64 = 0u64
+
+    let ni: u64 = 1u64
+    while ni < num_nodes {
+        if nodes[ni].obj_type == .Stream {
+            let plen: u64 = nodes[ni].payload_len
+            if plen == 0u64 {
+                nodes[ni].start_sector = ENDOFCHAIN
+            } else if plen < MINI_STREAM_CUTOFF.to_u64() {
+                let num_ms: u64 = (plen + MINI_SECTOR_LEN - 1u64) / MINI_SECTOR_LEN
+                let start_ms: u32 = minifat_entries.len().to_u32()
+                nodes[ni].start_sector = start_ms
+                let m: u64 = 0u64
+                while m < num_ms {
+                    let next_val: u32 = if m + 1u64 < num_ms {
+                        start_ms + (m + 1u64).to_u32()
+                    } else {
+                        ENDOFCHAIN
+                    }
+                    minifat_entries.push(next_val)
+                    m += 1u64
+                }
+                let poff: u64 = nodes[ni].payload_off
+                mini_stream_buf.push_bytes(payloads[poff..poff + plen])
+                let rem: u64 = plen % MINI_SECTOR_LEN
+                if rem != 0u64 {
+                    push_zeros(mut mini_stream_buf, MINI_SECTOR_LEN - rem)
+                }
+            } else {
+                reg_stream_sectors_total += (plen + slen - 1u64) / slen
+            }
+        }
+        ni += 1u64
+    }
+    nodes[0u64].payload_len = mini_stream_buf.len()
+
+    // 3. Compute exact sector counts with fixed-point iteration for FAT + extended DIFAT.
+    let dir_sec_count: u64 = (num_nodes + dir_per_sec - 1u64) / dir_per_sec
+    let minifat_sec_count: u64 = if minifat_entries.is_empty() {
+        0u64
+    } else {
+        (minifat_entries.len() + fat_per_sec - 1u64) / fat_per_sec
+    }
+    let ministream_sec_count: u64 = if mini_stream_buf.len() == 0u64 {
+        0u64
+    } else {
+        (mini_stream_buf.len() + slen - 1u64) / slen
+    }
+    let non_fat_sectors: u64 = dir_sec_count
+        + minifat_sec_count
+        + ministream_sec_count
+        + reg_stream_sectors_total
+
+    let per_difat: u64 = fat_per_sec - 1u64
+    let fat_sec_count: u64 = 1u64
+    let difat_sec_count: u64 = 0u64
+    loop {
+        let total_s: u64 = non_fat_sectors + fat_sec_count + difat_sec_count
+        let need_fat: u64 = if total_s == 0u64 {
+            1u64
+        } else {
+            (total_s + fat_per_sec - 1u64) / fat_per_sec
+        }
+        let need_difat: u64 = if need_fat <= NUM_HEADER_DIFAT {
+            0u64
+        } else {
+            (need_fat - NUM_HEADER_DIFAT + per_difat - 1u64) / per_difat
+        }
+        if need_fat == fat_sec_count && need_difat == difat_sec_count {
+            break
+        }
+        fat_sec_count = need_fat
+        difat_sec_count = need_difat
+    }
+
+    let total_sectors: u64 = non_fat_sectors + fat_sec_count + difat_sec_count
+
+    // 4. Populate the FAT table and assign disjoint physical sector IDs.
+    let fat_slots: u64 = fat_sec_count * fat_per_sec
+    let fat: Vec<u32> = Vec.filled<u32>(fat_slots, FREESECT)
+
+    let next_sec: u32 = 0u32
+
+    // FAT sectors [0 .. fat_sec_count)
+    let fi: u64 = 0u64
+    while fi < fat_sec_count {
+        fat[next_sec.to_u64()] = FATSECT
+        next_sec += 1u32
+        fi += 1u64
+    }
+
+    // Extended DIFAT sectors
+    let first_difat_sec: u32 = if difat_sec_count == 0u64 { ENDOFCHAIN } else { next_sec }
+    let di: u64 = 0u64
+    while di < difat_sec_count {
+        fat[next_sec.to_u64()] = DIFSECT
+        next_sec += 1u32
+        di += 1u64
+    }
+
+    // Directory sectors
+    let first_dir_sec: u32 = next_sec
+    let dsi: u64 = 0u64
+    while dsi < dir_sec_count {
+        let cur: u32 = next_sec
+        next_sec += 1u32
+        fat[cur.to_u64()] = if dsi + 1u64 < dir_sec_count { next_sec } else { ENDOFCHAIN }
+        dsi += 1u64
+    }
+
+    // MiniFAT sectors
+    let first_minifat_sec: u32 = if minifat_sec_count == 0u64 { ENDOFCHAIN } else { next_sec }
+    let mfi: u64 = 0u64
+    while mfi < minifat_sec_count {
+        let cur: u32 = next_sec
+        next_sec += 1u32
+        fat[cur.to_u64()] = if mfi + 1u64 < minifat_sec_count { next_sec } else { ENDOFCHAIN }
+        mfi += 1u64
+    }
+
+    // MiniStream sectors (attached to Root Entry 0)
+    let first_ministream_sec: u32 = if ministream_sec_count == 0u64 { ENDOFCHAIN } else { next_sec }
+    nodes[0u64].start_sector = first_ministream_sec
+    let msi: u64 = 0u64
+    while msi < ministream_sec_count {
+        let cur: u32 = next_sec
+        next_sec += 1u32
+        fat[cur.to_u64()] = if msi + 1u64 < ministream_sec_count { next_sec } else { ENDOFCHAIN }
+        msi += 1u64
+    }
+
+    // Regular stream sectors (len >= 4096)
+    let ri: u64 = 1u64
+    while ri < num_nodes {
+        if nodes[ri].obj_type == .Stream && nodes[ri].payload_len >= MINI_STREAM_CUTOFF.to_u64() {
+            let need_s: u64 = (nodes[ri].payload_len + slen - 1u64) / slen
+            nodes[ri].start_sector = next_sec
+            let si: u64 = 0u64
+            while si < need_s {
+                let cur: u32 = next_sec
+                next_sec += 1u32
+                fat[cur.to_u64()] = if si + 1u64 < need_s { next_sec } else { ENDOFCHAIN }
+                si += 1u64
+            }
+        }
+        ri += 1u64
+    }
+
+    // 5. Serialize header + all sectors in exact physical order.
+    let out: std.bytes.Bytes = std.bytes.Bytes.with_capacity((total_sectors + 1u64) * slen)
+
+    // Header (512 bytes)
+    out.push_u64_le(MAGIC_U64_LE)
+    push_zeros(mut out, 16u64)
+    out.push_u16_le(MINOR_VERSION)
+    out.push_u16_le(version.major())
+    out.push_u16_le(BYTE_ORDER_LE)
+    out.push_u16_le(version.sector_shift())
+    out.push_u16_le(MINI_SECTOR_SHIFT)
+    push_zeros(mut out, 6u64)
+    out.push_u32_le(if version == .V3 { 0u32 } else { dir_sec_count.to_u32() })
+    out.push_u32_le(fat_sec_count.to_u32())
+    out.push_u32_le(first_dir_sec)
+    out.push_u32_le(0u32)
+    out.push_u32_le(MINI_STREAM_CUTOFF)
+    out.push_u32_le(first_minifat_sec)
+    out.push_u32_le(minifat_sec_count.to_u32())
+    out.push_u32_le(first_difat_sec)
+    out.push_u32_le(difat_sec_count.to_u32())
+
+    // 109 inline DIFAT entries (FAT sector IDs 0..min(fat_sec_count, 109))
+    let hd: u64 = 0u64
+    while hd < NUM_HEADER_DIFAT {
+        if hd < fat_sec_count {
+            out.push_u32_le(hd.to_u32())
+        } else {
+            out.push_u32_le(FREESECT)
+        }
+        hd += 1u64
+    }
+    if slen > HEADER_LEN {
+        push_zeros(mut out, slen - HEADER_LEN)
+    }
+
+    // FAT sectors
+    let fidx: u64 = 0u64
+    while fidx < fat_slots {
+        out.push_u32_le(fat[fidx])
+        fidx += 1u64
+    }
+
+    // Extended DIFAT sectors (when fat_sec_count > 109)
+    let ext_fat_cursor: u64 = NUM_HEADER_DIFAT
+    let ext_d: u64 = 0u64
+    while ext_d < difat_sec_count {
+        let slot: u64 = 0u64
+        while slot < per_difat {
+            if ext_fat_cursor < fat_sec_count {
+                out.push_u32_le(ext_fat_cursor.to_u32())
+                ext_fat_cursor += 1u64
+            } else {
+                out.push_u32_le(FREESECT)
+            }
+            slot += 1u64
+        }
+        let next_d_ptr: u32 = if ext_d + 1u64 < difat_sec_count {
+            first_difat_sec + (ext_d + 1u64).to_u32()
+        } else {
+            ENDOFCHAIN
+        }
+        out.push_u32_le(next_d_ptr)
+        ext_d += 1u64
+    }
+
+    // Directory sectors
+    let total_dir_slots: u64 = dir_sec_count * dir_per_sec
+    let dslot: u64 = 0u64
+    while dslot < total_dir_slots {
+        if dslot < num_nodes {
+            write_dir_entry_bytes(mut out, nodes[dslot])
+        } else {
+            write_unallocated_dir_entry(mut out)
+        }
+        dslot += 1u64
+    }
+
+    // MiniFAT sectors
+    if minifat_sec_count > 0u64 {
+        let mf_total_slots: u64 = minifat_sec_count * fat_per_sec
+        let mfi2: u64 = 0u64
+        while mfi2 < mf_total_slots {
+            if mfi2 < minifat_entries.len() {
+                out.push_u32_le(minifat_entries[mfi2])
+            } else {
+                out.push_u32_le(FREESECT)
+            }
+            mfi2 += 1u64
+        }
+    }
+
+    // MiniStream sectors
+    if ministream_sec_count > 0u64 {
+        let ms_bytes: [u8] = mini_stream_buf.view_of()
+        out.push_bytes(ms_bytes)
+        let ms_pad: u64 = ministream_sec_count * slen - ms_bytes.len()
+        if ms_pad > 0u64 {
+            push_zeros(mut out, ms_pad)
+        }
+    }
+
+    // Regular stream sectors
+    let wi: u64 = 1u64
+    while wi < num_nodes {
+        if nodes[wi].obj_type == .Stream && nodes[wi].payload_len >= MINI_STREAM_CUTOFF.to_u64() {
+            let poff: u64 = nodes[wi].payload_off
+            let plen: u64 = nodes[wi].payload_len
+            out.push_bytes(payloads[poff..poff + plen])
+            let rem: u64 = plen % slen
+            if rem != 0u64 {
+                push_zeros(mut out, slen - rem)
+            }
+        }
+        wi += 1u64
+    }
+
+    out.into_vec()
+}

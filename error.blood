@@ -1,0 +1,73 @@
+/// Zero-allocation error taxonomy for MS-CFB / OLE2 parsing, traversal, and encoding.
+///
+/// Every variant is `@derive(Copy, Eq, Show)` so zero-allocation readers and
+/// `@budget(max_heap_allocs: 0)` callers remain heap-free even on failure paths.
+namespace cfb_ole2
+
+/// All recoverable failure modes in `cfb_ole2`.
+@derive(Copy, Eq, Show)
+pub enum CfbError {
+    /// Input buffer ended before the required header or sector bytes were available.
+    TruncatedFile { pub offset: u64, pub needed: u64, pub available: u64 }
+    /// File did not begin with the 8-byte MS-CFB magic signature `D0 CF 11 E0 A1 B1 1A E1`.
+    InvalidMagic { pub offset: u64 }
+    /// Header byte-order mark was not `0xFFFE` (little-endian).
+    InvalidByteOrder { pub found: u16 }
+    /// Major format version was not `3` (512B sectors) or `4` (4096B sectors).
+    UnsupportedVersion { pub major: u16 }
+    /// Sector shift did not match the declared format version (`9` for v3, `12` for v4).
+    InvalidSectorShift { pub version: u16, pub found: u16 }
+    /// Mini-sector shift was not `6` (64-byte mini-sectors).
+    InvalidMiniSectorShift { pub found: u16 }
+    /// Mini-stream cutoff size was not `4096`.
+    InvalidMiniStreamCutoff { pub found: u32 }
+    /// Version 3 header had a non-zero `num_dir_sectors` field under strict validation,
+    /// or version 4 directory chain length disagreed with header metadata.
+    InvalidDirSectorCount { pub found: u32 }
+    /// A DIFAT entry referred to an invalid or reserved sector value.
+    InvalidDifatEntry { pub index: u32, pub sector: u32 }
+    /// A cycle or duplicate sector was detected while following the extended DIFAT chain.
+    DifatCycle { pub sector: u32 }
+    /// A cycle was detected while following a FAT sector chain.
+    FatCycle { pub sector: u32 }
+    /// A cycle was detected while following a MiniFAT mini-sector chain.
+    MiniFatCycle { pub mini_sector: u32 }
+    /// A cycle was detected while following the directory sector chain.
+    DirChainCycle { pub sector: u32 }
+    /// A cycle or duplicate reference was detected in the directory sibling/child tree.
+    DirTreeCycle { pub entry_id: u32 }
+    /// A sector index exceeded the number of sectors present in the file buffer.
+    SectorOutOfBounds { pub sector: u32, pub num_sectors: u32 }
+    /// A mini-sector index exceeded the MiniStream or MiniFAT capacity.
+    MiniSectorOutOfBounds { pub mini_sector: u32, pub num_mini_sectors: u32 }
+    /// A FAT entry contained an unexpected special marker (e.g. `FREESECT`, `FATSECT`, `DIFSECT`, `INVALID`).
+    InvalidFatEntry { pub sector: u32, pub value: u32 }
+    /// A MiniFAT entry contained an unexpected special marker.
+    InvalidMiniFatEntry { pub mini_sector: u32, pub value: u32 }
+    /// A stream's FAT or MiniFAT chain ended before supplying the declared byte length.
+    TruncatedChain { pub expected_bytes: u64, pub actual_bytes: u64 }
+    /// A 128-byte directory entry failed structural validation.
+    InvalidDirEntry { pub entry_id: u32 }
+    /// A directory entry had an unrecognized `object_type` byte.
+    InvalidObjectType { pub entry_id: u32, pub raw: u8 }
+    /// A directory entry had an invalid Red-Black `color` byte (not `0` or `1`).
+    InvalidNodeColor { pub entry_id: u32, pub raw: u8 }
+    /// A directory entry's UTF-16LE name had an odd/oversized byte length, missing NUL, or lone surrogate.
+    InvalidUtf16Name { pub entry_id: u32 }
+    /// A writer/lookup object name violated MS-CFB naming rules (empty, `> 31` UTF-16 units, or `/ \ : !`).
+    InvalidName { pub len: u64 }
+    /// A path string was syntactically invalid (e.g. empty component or escapes above root).
+    InvalidPath
+    /// Requested storage or stream path did not exist.
+    NotFound
+    /// Operation expected a stream object, but the target entry was a storage or root.
+    NotAStream { pub entry_id: u32 }
+    /// Operation expected a storage object, but the target entry was a stream.
+    NotAStorage { pub entry_id: u32 }
+    /// An object with the same case-insensitive MS-CFB name already exists in the storage.
+    DuplicateEntry
+    /// Directory chain had no valid Root Storage entry at slot 0.
+    MissingRootEntry
+    /// Tree nesting or stack path buffer exceeded safe traversal bounds.
+    DepthExceeded { pub depth: u64 }
+}

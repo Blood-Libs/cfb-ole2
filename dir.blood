@@ -1,0 +1,1091 @@
+/// MS-CFB 128-byte Directory Entries, UTF-16LE <-> UTF-8 name codec (with surrogate pairs),
+/// MS-CFB shortlex case-insensitive UTF-16 name comparison, zero-allocation preorder tree
+/// traversal (`CfbWalkIter`), path resolution (`open_stream_path`), and ergonomic `CfbReader`.
+namespace cfb_ole2
+
+// ---------------------------------------------------------------------------
+// Directory Entry Object Type & Red-Black Color
+// ---------------------------------------------------------------------------
+
+/// MS-CFB directory entry object type (`MS-CFB §2.6.1`).
+@derive(Copy, Eq, Show)
+pub enum ObjType {
+    /// Unallocated / empty slot (`0`).
+    Unknown
+    /// Nested storage / directory object (`1`).
+    Storage
+    /// Stream / file object (`2`).
+    Stream
+    /// Mandatory Root Storage object at directory entry `0` (`5`).
+    RootStorage
+}
+
+/// Decode a raw `object_type` byte (`0`, `1`, `2`, `5`).
+@inline(always)
+pub fn ObjType.from_u8(raw: u8, entry_id: u32) -> ObjType fails { CfbError } {
+    if raw == 0u8 {
+        .Unknown
+    } else if raw == 1u8 {
+        .Storage
+    } else if raw == 2u8 {
+        .Stream
+    } else if raw == 5u8 {
+        .RootStorage
+    } else {
+        fail .InvalidObjectType { entry_id, raw }
+    }
+}
+
+/// Encode an `ObjType` to its wire byte (`0`, `1`, `2`, `5`).
+@inline(always)
+pub fn ObjType.to_u8(t: ObjType) -> u8 {
+    match t {
+        .Unknown => 0u8,
+        .Storage => 1u8,
+        .Stream => 2u8,
+        .RootStorage => 5u8,
+    }
+}
+
+/// Red-Black sibling tree node color (`MS-CFB §2.6.1`).
+@derive(Copy, Eq, Show)
+pub enum NodeColor {
+    /// Red node (`0`).
+    Red
+    /// Black node (`1`).
+    Black
+}
+
+/// Decode a raw node color byte (`0` = Red, `1` = Black).
+@inline(always)
+pub fn NodeColor.from_u8(raw: u8, entry_id: u32) -> NodeColor fails { CfbError } {
+    if raw == 0u8 {
+        .Red
+    } else if raw == 1u8 {
+        .Black
+    } else {
+        fail .InvalidNodeColor { entry_id, raw }
+    }
+}
+
+/// Encode a `NodeColor` to its wire byte (`0` or `1`).
+@inline(always)
+pub fn NodeColor.to_u8(c: NodeColor) -> u8 {
+    match c {
+        .Red => 0u8,
+        .Black => 1u8,
+    }
+}
+
+// ---------------------------------------------------------------------------
+// UTF-16LE <-> UTF-8 Codec & MS-CFB Case-Insensitive Shortlex Comparison
+// ---------------------------------------------------------------------------
+
+/// Uppercase a BMP UTF-16 code unit following Windows `ole32` / MS-CFB §2.6.4 rules.
+///
+/// Leaves surrogates (`0xD800..=0xDFFF`), `µ`, `ı`, and `ß` untouched so sibling tree
+/// ordering matches Microsoft's reference compound file implementation.
+@inline
+pub fn cfb_uppercase_u16(u: u16) -> u16 {
+    if u < 0x0080u16 {
+        if u >= 97u16 && u <= 122u16 {
+            return u - 32u16
+        }
+        return u
+    }
+    if u >= 0x00E0u16 && u <= 0x00FEu16 {
+        if u != 0x00F7u16 {
+            return u - 32u16
+        }
+        return u
+    }
+    if u == 0x00FFu16 {
+        return 0x0178u16
+    }
+    if u >= 0x0101u16 && u <= 0x0137u16 {
+        if (u & 1u16) == 1u16 {
+            return u - 1u16
+        }
+        return u
+    }
+    if u >= 0x013Au16 && u <= 0x0148u16 {
+        if (u & 1u16) == 0u16 {
+            return u - 1u16
+        }
+        return u
+    }
+    if u >= 0x014Bu16 && u <= 0x0177u16 {
+        if (u & 1u16) == 1u16 {
+            return u - 1u16
+        }
+        return u
+    }
+    if u >= 0x017Au16 && u <= 0x017Eu16 {
+        if (u & 1u16) == 0u16 {
+            return u - 1u16
+        }
+        return u
+    }
+    if u >= 0x03B1u16 && u <= 0x03CBu16 {
+        if u == 0x03C2u16 {
+            return 0x03A3u16
+        }
+        return u - 32u16
+    }
+    if u == 0x03ACu16 {
+        return 0x0386u16
+    }
+    if u >= 0x03ADu16 && u <= 0x03AFu16 {
+        return u - 37u16
+    }
+    if u == 0x03CCu16 {
+        return 0x038Cu16
+    }
+    if u >= 0x03CDu16 && u <= 0x03CEu16 {
+        return u - 63u16
+    }
+    if u >= 0x0430u16 && u <= 0x044Fu16 {
+        return u - 32u16
+    }
+    if u >= 0x0450u16 && u <= 0x045Fu16 {
+        return u - 80u16
+    }
+    if u >= 0x0561u16 && u <= 0x0586u16 {
+        return u - 48u16
+    }
+    if u >= 0xFF41u16 && u <= 0xFF5Au16 {
+        return u - 32u16
+    }
+    u
+}
+
+/// Decode a raw UTF-16LE byte slice (no trailing NUL, even byte length) into UTF-8 bytes
+/// inside `dst`, returning the number of UTF-8 bytes written.
+///
+/// Handles BMP characters and UTF-16 surrogate pairs (`0xD800..=0xDBFF` + `0xDC00..=0xDFFF`),
+/// rejecting unpaired surrogates and odd byte lengths with zero heap allocations.
+pub fn decode_utf16le_into(
+    raw_utf16le: [u8],
+    mut dst: [u8],
+    entry_id: u32,
+) -> u64 fails { CfbError } {
+    if (raw_utf16le.len() & 1u64) != 0u64 {
+        fail .InvalidUtf16Name { entry_id }
+    }
+    let i: u64 = 0u64
+    let out_pos: u64 = 0u64
+    let n: u64 = raw_utf16le.len()
+    let cap: u64 = dst.len()
+    while i < n {
+        let u: u16 = std.bytes.load_u16_le(raw_utf16le, i)
+        i += 2u64
+        if u < 0x0080u16 {
+            if out_pos >= cap {
+                fail .DepthExceeded { depth: cap }
+            }
+            dst[out_pos] = u.to_u8()
+            out_pos += 1u64
+        } else if u < 0x0800u16 {
+            if cap - out_pos < 2u64 {
+                fail .DepthExceeded { depth: cap }
+            }
+            dst[out_pos] = (0xC0u16 | (u >> 6u16)).to_u8()
+            dst[out_pos + 1u64] = (0x80u16 | (u & 0x3Fu16)).to_u8()
+            out_pos += 2u64
+        } else if u >= 0xD800u16 && u <= 0xDBFFu16 {
+            if i + 2u64 > n {
+                fail .InvalidUtf16Name { entry_id }
+            }
+            let lo: u16 = std.bytes.load_u16_le(raw_utf16le, i)
+            i += 2u64
+            if lo < 0xDC00u16 || lo > 0xDFFFu16 {
+                fail .InvalidUtf16Name { entry_id }
+            }
+            if cap - out_pos < 4u64 {
+                fail .DepthExceeded { depth: cap }
+            }
+            let cp: u32 = 0x1_0000u32
+                + (((u - 0xD800u16).to_u32() << 10u32) | (lo - 0xDC00u16).to_u32())
+            dst[out_pos] = (0xF0u32 | ((cp >> 18u32) & 0x07u32)).to_u8()
+            dst[out_pos + 1u64] = (0x80u32 | ((cp >> 12u32) & 0x3Fu32)).to_u8()
+            dst[out_pos + 2u64] = (0x80u32 | ((cp >> 6u32) & 0x3Fu32)).to_u8()
+            dst[out_pos + 3u64] = (0x80u32 | (cp & 0x3Fu32)).to_u8()
+            out_pos += 4u64
+        } else if u >= 0xDC00u16 && u <= 0xDFFFu16 {
+            fail .InvalidUtf16Name { entry_id }
+        } else {
+            if cap - out_pos < 3u64 {
+                fail .DepthExceeded { depth: cap }
+            }
+            dst[out_pos] = (0xE0u16 | (u >> 12u16)).to_u8()
+            dst[out_pos + 1u64] = (0x80u16 | ((u >> 6u16) & 0x3Fu16)).to_u8()
+            dst[out_pos + 2u64] = (0x80u16 | (u & 0x3Fu16)).to_u8()
+            out_pos += 3u64
+        }
+    }
+    out_pos
+}
+
+/// Decode a raw UTF-16LE directory entry name (without trailing NUL) to an owned UTF-8 `str`.
+pub fn decode_utf16le_to_str(raw_utf16le: [u8], entry_id: u32) -> str fails { CfbError } {
+    let tmp: [u8; 128] = [0u8; 128]
+    let n: u64 = decode_utf16le_into(raw_utf16le, mut tmp, entry_id)?
+    let b: std.bytes.Bytes = std.bytes.Bytes.with_capacity(n)
+    b.push_bytes(tmp[0u64..n])
+    b.into_str() catch {
+        std.Malformed { .. } => fail .InvalidUtf16Name { entry_id },
+    }
+}
+
+/// Encode a UTF-8 object name into raw UTF-16LE bytes (without NUL) inside `dst` (at least 62 bytes),
+/// validating MS-CFB constraints (`1..=31` UTF-16 units, forbidding `/`, `\`, `:`, `!`, NUL).
+///
+/// Returns the number of UTF-16LE **bytes** written (always even, `<= 62`).
+pub fn encode_utf8_name_utf16le(
+    name_bytes: [u8],
+    mut dst: [u8],
+    allow_root: bool,
+) -> u64 fails { CfbError } {
+    if name_bytes.len() == 0u64 {
+        fail .InvalidName { len: 0u64 }
+    }
+    let i: u64 = 0u64
+    let n: u64 = name_bytes.len()
+    let units: u64 = 0u64
+    while i < n {
+        let b0: u8 = name_bytes[i]
+        let cp: u32 = if b0 < 0x80u8 {
+            if !allow_root && (b0 == 0u8 || b0 == 47u8 || b0 == 92u8 || b0 == 58u8 || b0 == 33u8) {
+                fail .InvalidName { len: n }
+            }
+            i += 1u64
+            b0.to_u32()
+        } else if (b0 & 0xE0u8) == 0xC0u8 {
+            if i + 2u64 > n {
+                fail .InvalidName { len: n }
+            }
+            let b1: u8 = name_bytes[i + 1u64]
+            if (b1 & 0xC0u8) != 0x80u8 {
+                fail .InvalidName { len: n }
+            }
+            let c: u32 = (((b0 & 0x1Fu8).to_u32()) << 6u32) | (b1 & 0x3Fu8).to_u32()
+            if c < 0x80u32 {
+                fail .InvalidName { len: n }
+            }
+            i += 2u64
+            c
+        } else if (b0 & 0xF0u8) == 0xE0u8 {
+            if i + 3u64 > n {
+                fail .InvalidName { len: n }
+            }
+            let b1: u8 = name_bytes[i + 1u64]
+            let b2: u8 = name_bytes[i + 2u64]
+            if (b1 & 0xC0u8) != 0x80u8 || (b2 & 0xC0u8) != 0x80u8 {
+                fail .InvalidName { len: n }
+            }
+            let c: u32 = (((b0 & 0x0Fu8).to_u32()) << 12u32)
+                | (((b1 & 0x3Fu8).to_u32()) << 6u32)
+                | (b2 & 0x3Fu8).to_u32()
+            if c < 0x0800u32 || (c >= 0xD800u32 && c <= 0xDFFFu32) {
+                fail .InvalidName { len: n }
+            }
+            i += 3u64
+            c
+        } else if (b0 & 0xF8u8) == 0xF0u8 {
+            if i + 4u64 > n {
+                fail .InvalidName { len: n }
+            }
+            let b1: u8 = name_bytes[i + 1u64]
+            let b2: u8 = name_bytes[i + 2u64]
+            let b3: u8 = name_bytes[i + 3u64]
+            if (b1 & 0xC0u8) != 0x80u8 || (b2 & 0xC0u8) != 0x80u8 || (b3 & 0xC0u8) != 0x80u8 {
+                fail .InvalidName { len: n }
+            }
+            let c: u32 = (((b0 & 0x07u8).to_u32()) << 18u32)
+                | (((b1 & 0x3Fu8).to_u32()) << 12u32)
+                | (((b2 & 0x3Fu8).to_u32()) << 6u32)
+                | (b3 & 0x3Fu8).to_u32()
+            if c < 0x1_0000u32 || c > 0x10_FFFFu32 {
+                fail .InvalidName { len: n }
+            }
+            i += 4u64
+            c
+        } else {
+            fail .InvalidName { len: n }
+        }
+
+        if cp <= 0xFFFFu32 {
+            if units >= MAX_NAME_UTF16_LEN || (units + 1u64) * 2u64 > dst.len() {
+                fail .InvalidName { len: units + 1u64 }
+            }
+            std.bytes.store_u16_le_slice(mut dst, units * 2u64, cp.to_u16())
+            units += 1u64
+        } else {
+            if units + 2u64 > MAX_NAME_UTF16_LEN || (units + 2u64) * 2u64 > dst.len() {
+                fail .InvalidName { len: units + 2u64 }
+            }
+            let adj: u32 = cp - 0x1_0000u32
+            let hi: u16 = (0xD800u32 + (adj >> 10u32)).to_u16()
+            let lo: u16 = (0xDC00u32 + (adj & 0x3FFu32)).to_u16()
+            std.bytes.store_u16_le_slice(mut dst, units * 2u64, hi)
+            std.bytes.store_u16_le_slice(mut dst, (units + 1u64) * 2u64, lo)
+            units += 2u64
+        }
+    }
+    units * 2u64
+}
+
+/// Compare two raw UTF-16LE directory entry names (without trailing NUL) using MS-CFB
+/// shortlex case-insensitive order: shorter UTF-16 unit length first, then unit-by-unit
+/// after `cfb_uppercase_u16`.
+///
+/// Returns `-1` (`a < b`), `0` (`a == b`), or `1` (`a > b`).
+@inline
+pub fn compare_cfb_names_utf16le(a: [u8], b: [u8]) -> i32 {
+    if a.len() < b.len() {
+        return -1i32
+    }
+    if a.len() > b.len() {
+        return 1i32
+    }
+    let i: u64 = 0u64
+    let n: u64 = a.len()
+    while i + 2u64 <= n {
+        let ua: u16 = cfb_uppercase_u16(std.bytes.load_u16_le(a, i))
+        let ub: u16 = cfb_uppercase_u16(std.bytes.load_u16_le(b, i))
+        if ua < ub {
+            return -1i32
+        }
+        if ua > ub {
+            return 1i32
+        }
+        i += 2u64
+    }
+    0i32
+}
+
+/// Compare two UTF-8 MS-CFB object names in MS-CFB shortlex case-insensitive UTF-16 order.
+///
+/// Uses an ASCII fast-path with zero heap allocations. Returns `-1`, `0`, or `1`.
+pub fn compare_cfb_names(a: str, b: str) -> i32 fails { CfbError } {
+    let ab: [u8] = a
+    let bb: [u8] = b
+    let ascii: bool = true
+    let i: u64 = 0u64
+    while i < ab.len() {
+        if ab[i] >= 0x80u8 {
+            ascii = false
+            break
+        }
+        i += 1u64
+    }
+    if ascii {
+        let j: u64 = 0u64
+        while j < bb.len() {
+            if bb[j] >= 0x80u8 {
+                ascii = false
+                break
+            }
+            j += 1u64
+        }
+    }
+    if ascii {
+        if ab.len() < bb.len() {
+            return -1i32
+        }
+        if ab.len() > bb.len() {
+            return 1i32
+        }
+        let k: u64 = 0u64
+        while k < ab.len() {
+            let ca: u8 = if ab[k] >= 97u8 && ab[k] <= 122u8 { ab[k] - 32u8 } else { ab[k] }
+            let cb: u8 = if bb[k] >= 97u8 && bb[k] <= 122u8 { bb[k] - 32u8 } else { bb[k] }
+            if ca < cb {
+                return -1i32
+            }
+            if ca > cb {
+                return 1i32
+            }
+            k += 1u64
+        }
+        return 0i32
+    }
+    let ua: [u8; 64] = [0u8; 64]
+    let ub: [u8; 64] = [0u8; 64]
+    let la: u64 = encode_utf8_name_utf16le(ab, mut ua, true)?
+    let lb: u64 = encode_utf8_name_utf16le(bb, mut ub, true)?
+    compare_cfb_names_utf16le(ua[0u64..la], ub[0u64..lb])
+}
+
+// ---------------------------------------------------------------------------
+// Directory Entry Views & Owned Entries
+// ---------------------------------------------------------------------------
+
+/// Zero-allocation parsed view of a 128-byte MS-CFB directory entry.
+pub struct DirEntryView {
+    /// Zero-based stream/directory ID.
+    pub entry_id: u32
+    /// Raw UTF-16LE name bytes (excluding trailing NUL; even length `<= 62`).
+    pub name_utf16: [u8]
+    /// Number of UTF-16 code units in the name (`0..=31`).
+    pub name_utf16_len: u16
+    /// Object type (`Unknown`, `Storage`, `Stream`, or `RootStorage`).
+    pub obj_type: ObjType
+    /// Red-Black sibling tree color (`Red` or `Black`).
+    pub color: NodeColor
+    /// Left sibling directory entry ID (`NO_STREAM` when absent).
+    pub left_sibling: u32
+    /// Right sibling directory entry ID (`NO_STREAM` when absent).
+    pub right_sibling: u32
+    /// Root of child sibling tree for storages (`NO_STREAM` for streams/empty storages).
+    pub child: u32
+    /// 16-byte raw CLSID / GUID bytes (stored in wire order).
+    pub clsid: [u8; 16]
+    /// User-defined state bits.
+    pub state_bits: u32
+    /// Creation timestamp (Windows FILETIME: 100-ns intervals since 1601-01-01 UTC).
+    pub creation_time: u64
+    /// Last modification timestamp (Windows FILETIME).
+    pub modified_time: u64
+    /// Starting regular sector (or mini-sector for streams `< 4096` B).
+    pub start_sector: u32
+    /// Stream byte length (`u32` masked in V3; full `u64` in V4).
+    pub stream_len: u64
+}
+
+/// Owned directory entry with decoded UTF-8 `name`.
+pub struct DirEntry {
+    pub entry_id: u32
+    pub name: str
+    pub obj_type: ObjType
+    pub color: NodeColor
+    pub left_sibling: u32
+    pub right_sibling: u32
+    pub child: u32
+    pub clsid: [u8; 16]
+    pub state_bits: u32
+    pub creation_time: u64
+    pub modified_time: u64
+    pub start_sector: u32
+    pub stream_len: u64
+}
+
+/// Owned entry produced by `CfbReader.walk()` combining canonical path and entry metadata.
+pub struct WalkEntry {
+    pub path: str
+    pub entry: DirEntry
+}
+
+/// Parse the 128-byte directory entry at slot `entry_id` with zero heap allocations.
+pub fn CfbView.dir_entry_view(v: CfbView, entry_id: u32) -> DirEntryView fails { CfbError } {
+    if entry_id >= v.total_dir_entries {
+        fail .InvalidDirEntry { entry_id }
+    }
+    let sec_idx: u32 = entry_id >> v.dir_entries_shift
+    let slot_in_sec: u32 = entry_id & v.dir_entries_mask
+    let dir_sec: u32 = v.dir_sector_at(sec_idx)?
+    let off: u64 = raw_sector_off(dir_sec, v.sector_shift) + slot_in_sec.to_u64() * DIR_ENTRY_LEN
+
+    let obj_type: ObjType = ObjType.from_u8(v.data[off + 66u64], entry_id)?
+    let color: NodeColor = NodeColor.from_u8(v.data[off + 67u64], entry_id)?
+
+    let name_len_bytes: u16 = std.bytes.load_u16_le(v.data, off + 64u64)
+    if name_len_bytes > 64u16 || (name_len_bytes & 1u16) != 0u16 {
+        fail .InvalidUtf16Name { entry_id }
+    }
+    let name_units: u16 = if name_len_bytes >= 2u16 {
+        let chars: u16 = name_len_bytes / 2u16 - 1u16
+        if v.strict && std.bytes.load_u16_le(v.data, off + chars.to_u64() * 2u64) != 0u16 {
+            fail .InvalidUtf16Name { entry_id }
+        }
+        chars
+    } else {
+        0u16
+    }
+    let name_utf16: [u8] = v.data[off..off + name_units.to_u64() * 2u64]
+
+    let raw_left: u32 = std.bytes.load_u32_le(v.data, off + 68u64)
+    let left_sibling: u32 = if raw_left != NO_STREAM && raw_left > MAX_REG_SID {
+        if v.strict {
+            fail .InvalidDirEntry { entry_id }
+        }
+        NO_STREAM
+    } else {
+        raw_left
+    }
+
+    let raw_right: u32 = std.bytes.load_u32_le(v.data, off + 72u64)
+    let right_sibling: u32 = if raw_right != NO_STREAM && raw_right > MAX_REG_SID {
+        if v.strict {
+            fail .InvalidDirEntry { entry_id }
+        }
+        NO_STREAM
+    } else {
+        raw_right
+    }
+
+    let raw_child: u32 = std.bytes.load_u32_le(v.data, off + 76u64)
+    let child: u32 = if raw_child != NO_STREAM {
+        if obj_type == .Stream {
+            if v.strict {
+                fail .InvalidDirEntry { entry_id }
+            }
+            NO_STREAM
+        } else if raw_child > MAX_REG_SID {
+            if v.strict {
+                fail .InvalidDirEntry { entry_id }
+            }
+            NO_STREAM
+        } else {
+            raw_child
+        }
+    } else {
+        NO_STREAM
+    }
+
+    let clsid: [u8; 16] = [0u8; 16]
+    if obj_type != .Stream {
+        let k: u64 = 0u64
+        while k < 16u64 {
+            clsid[k] = v.data[off + 80u64 + k]
+            k += 1u64
+        }
+    } else if v.strict {
+        let k: u64 = 0u64
+        while k < 16u64 {
+            if v.data[off + 80u64 + k] != 0u8 {
+                fail .InvalidDirEntry { entry_id }
+            }
+            k += 1u64
+        }
+    }
+
+    let state_bits: u32 = std.bytes.load_u32_le(v.data, off + 96u64)
+    let raw_created: u64 = std.bytes.load_u64_le(v.data, off + 100u64)
+    let raw_modified: u64 = std.bytes.load_u64_le(v.data, off + 108u64)
+    let creation_time: u64 = if obj_type == .Stream {
+        if v.strict && raw_created != 0u64 {
+            fail .InvalidDirEntry { entry_id }
+        }
+        0u64
+    } else {
+        raw_created
+    }
+    let modified_time: u64 = if obj_type == .Stream {
+        if v.strict && raw_modified != 0u64 {
+            fail .InvalidDirEntry { entry_id }
+        }
+        0u64
+    } else {
+        raw_modified
+    }
+
+    let raw_start: u32 = std.bytes.load_u32_le(v.data, off + 116u64)
+    let raw_len: u64 = std.bytes.load_u64_le(v.data, off + 120u64) & v.version.stream_len_mask()
+
+    let start_sector: u32 = raw_start
+    let stream_len: u64 = raw_len
+    if obj_type == .Storage {
+        if v.strict && (raw_start != 0u32 || raw_len != 0u64) {
+            fail .InvalidDirEntry { entry_id }
+        }
+        start_sector = 0u32
+        stream_len = 0u64
+    } else if obj_type == .Stream && raw_len == 0u64 {
+        if v.strict && raw_start != ENDOFCHAIN {
+            fail .InvalidDirEntry { entry_id }
+        }
+        start_sector = ENDOFCHAIN
+    }
+
+    DirEntryView {
+        entry_id,
+        name_utf16,
+        name_utf16_len: name_units,
+        obj_type,
+        color,
+        left_sibling,
+        right_sibling,
+        child,
+        clsid,
+        state_bits,
+        creation_time,
+        modified_time,
+        start_sector,
+        stream_len,
+    }
+}
+
+/// Convert a zero-copy `DirEntryView` into an owned `DirEntry` by decoding UTF-16LE to UTF-8.
+pub fn DirEntryView.to_owned(ev: DirEntryView) -> DirEntry fails { CfbError } {
+    let name: str = if ev.obj_type == .RootStorage {
+        "Root Entry"
+    } else {
+        decode_utf16le_to_str(ev.name_utf16, ev.entry_id)?
+    }
+    DirEntry {
+        entry_id: ev.entry_id,
+        name,
+        obj_type: ev.obj_type,
+        color: ev.color,
+        left_sibling: ev.left_sibling,
+        right_sibling: ev.right_sibling,
+        child: ev.child,
+        clsid: ev.clsid,
+        state_bits: ev.state_bits,
+        creation_time: ev.creation_time,
+        modified_time: ev.modified_time,
+        start_sector: ev.start_sector,
+        stream_len: ev.stream_len,
+    }
+}
+
+/// Parse and own the directory entry at `entry_id`.
+pub fn CfbView.dir_entry(v: CfbView, entry_id: u32) -> DirEntry fails { CfbError } {
+    let ev: DirEntryView = v.dir_entry_view(entry_id)?
+    ev.to_owned()?
+}
+
+/// Convenience helper: read all bytes of the stream at directory slot `entry_id`.
+pub fn CfbView.read_stream(v: CfbView, entry_id: u32) -> Vec<u8> fails { CfbError } {
+    let ev: DirEntryView = v.dir_entry_view(entry_id)?
+    if ev.obj_type != .Stream {
+        fail .NotAStream { entry_id }
+    }
+    v.read_stream_bytes(ev.start_sector, ev.stream_len)?
+}
+
+// ---------------------------------------------------------------------------
+// Zero-Alloc Path Lookup (BST Search with Cycle Protection)
+// ---------------------------------------------------------------------------
+
+/// Find a direct child named `target_utf16` inside storage `parent_id` using the
+/// Red-Black sibling BST with strict cycle protection (zero heap allocations).
+priv fn find_child_utf16(
+    v: CfbView,
+    parent_id: u32,
+    target_utf16: [u8],
+) -> Option<u32> fails { CfbError } {
+    let parent: DirEntryView = v.dir_entry_view(parent_id)?
+    if parent.obj_type != .Storage && parent.obj_type != .RootStorage {
+        fail .NotAStorage { entry_id: parent_id }
+    }
+    let cur: u32 = parent.child
+    let steps: u32 = 0u32
+    let limit: u32 = v.total_dir_entries
+    while cur != NO_STREAM {
+        if cur >= limit {
+            fail .InvalidDirEntry { entry_id: cur }
+        }
+        steps += 1u32
+        if steps > limit {
+            fail .DirTreeCycle { entry_id: cur }
+        }
+        let node: DirEntryView = v.dir_entry_view(cur)?
+        if node.obj_type != .Storage && node.obj_type != .Stream {
+            fail .InvalidDirEntry { entry_id: cur }
+        }
+        let cmp: i32 = compare_cfb_names_utf16le(target_utf16, node.name_utf16)
+        if cmp == 0i32 {
+            return .Some(cur)
+        } else if cmp < 0i32 {
+            cur = node.left_sibling
+        } else {
+            cur = node.right_sibling
+        }
+    }
+    .None
+}
+
+/// Resolve an absolute or relative MS-CFB path (e.g. `"/Tables/Data"` or `"Tables/../Data"`)
+/// to its `DirEntryView` with zero heap allocations.
+pub fn CfbView.open_path_view(v: CfbView, path: str) -> DirEntryView fails { CfbError } {
+    let pb: [u8] = path
+    let n: u64 = pb.len()
+    let pos: u64 = 0u64
+    let cur_id: u32 = ROOT_STREAM_ID
+    let ancestors: [u32; 64] = [ROOT_STREAM_ID; 64]
+    let depth: u64 = 0u64
+    let utf16_buf: [u8; 64] = [0u8; 64]
+
+    while pos < n {
+        // Skip leading or repeated '/' separators.
+        while pos < n && pb[pos] == 47u8 {
+            pos += 1u64
+        }
+        if pos >= n {
+            break
+        }
+        let seg_start: u64 = pos
+        while pos < n && pb[pos] != 47u8 {
+            pos += 1u64
+        }
+        let seg: [u8] = pb[seg_start..pos]
+        if seg.len() == 1u64 && seg[0u64] == 46u8 {
+            // "." component
+        } else if seg.len() == 2u64 && seg[0u64] == 46u8 && seg[1u64] == 46u8 {
+            if depth == 0u64 {
+                fail .InvalidPath
+            }
+            depth -= 1u64
+            cur_id = ancestors[depth]
+        } else {
+            let ulen: u64 = encode_utf8_name_utf16le(seg, mut utf16_buf, false)?
+            match find_child_utf16(v, cur_id, utf16_buf[0u64..ulen])? {
+                .Some(child_id) => {
+                    if depth >= 64u64 {
+                        fail .DepthExceeded { depth: 64u64 }
+                    }
+                    ancestors[depth] = cur_id
+                    depth += 1u64
+                    cur_id = child_id
+                },
+                .None => fail .NotFound,
+            }
+        }
+    }
+    v.dir_entry_view(cur_id)?
+}
+
+/// Resolve `path` and verify it refers to a stream object, returning its zero-alloc `DirEntryView`.
+pub fn CfbView.open_stream_path(v: CfbView, path: str) -> DirEntryView fails { CfbError } {
+    let ev: DirEntryView = v.open_path_view(path)?
+    if ev.obj_type != .Stream {
+        fail .NotAStream { entry_id: ev.entry_id }
+    }
+    ev
+}
+
+/// Resolve `path` to a stream and read all of its bytes into a `Vec<u8>`.
+pub fn CfbView.read_stream_path(v: CfbView, path: str) -> Vec<u8> fails { CfbError } {
+    let ev: DirEntryView = v.open_stream_path(path)?
+    v.read_stream_bytes(ev.start_sector, ev.stream_len)?
+}
+
+// ---------------------------------------------------------------------------
+// Zero-Alloc Preorder Directory Tree Walker (`CfbWalkIter`)
+// ---------------------------------------------------------------------------
+
+priv const WALK_STACK_CAP: u64 = 256u64
+priv const WALK_PATH_CAP: u64 = 2048u64
+
+/// Zero-allocation preorder directory tree walker matching `cfb::CompoundFile::walk()` order.
+///
+/// Traverses from Root Storage (`"/"`) in preorder DFS with in-order sibling BST traversal
+/// (`left_sibling -> self -> child subtree -> right_sibling`), maintaining the full canonical
+/// UTF-8 path `"/dir/sub/stream"` in an inline stack buffer and rejecting every directory
+/// cycle or shared-node loop in O(1) via an inline visited bitset.
+pub struct CfbWalkIter {
+    priv frame_sid: [u32; 256]
+    priv frame_parent_len: [u16; 256]
+    priv frame_visit_sib: [u8; 256]
+    priv sp: u64
+    priv path_buf: [u8; 2048]
+    priv path_len: u64
+    priv visited_bits: [u64; 64]
+    priv pushed_count: u32
+}
+
+/// Create a zero-allocation `CfbWalkIter` starting at the Root Storage (`"/"`).
+pub fn CfbView.walk_iter(v: CfbView) -> CfbWalkIter fails { CfbError } {
+    if v.total_dir_entries == 0u32 {
+        fail .MissingRootEntry
+    }
+    let frame_sid: [u32; 256] = [NO_STREAM; 256]
+    let frame_parent_len: [u16; 256] = [0u16; 256]
+    let frame_visit_sib: [u8; 256] = [0u8; 256]
+    let path_buf: [u8; 2048] = [0u8; 2048]
+    let visited_bits: [u64; 64] = [0u64; 64]
+
+    frame_sid[0u64] = ROOT_STREAM_ID
+    frame_parent_len[0u64] = 0u16
+    frame_visit_sib[0u64] = 0u8
+    visited_bits[0u64] = 1u64 // mark entry 0 visited at push time
+
+    CfbWalkIter {
+        frame_sid,
+        frame_parent_len,
+        frame_visit_sib,
+        sp: 1u64,
+        path_buf,
+        path_len: 0u64,
+        visited_bits,
+        pushed_count: 1u32,
+    }
+}
+
+priv fn mark_walk_pushed(
+    mut it: CfbWalkIter,
+    sid: u32,
+    max_entries: u32,
+) fails { CfbError } {
+    if sid >= max_entries {
+        fail .InvalidDirEntry { entry_id: sid }
+    }
+    if sid < 4096u32 {
+        let word: u64 = (sid >> 6u32).to_u64()
+        let mask: u64 = 1u64 << (sid & 63u32).to_u64()
+        if (it.visited_bits[word] & mask) != 0u64 {
+            fail .DirTreeCycle { entry_id: sid }
+        }
+        it.visited_bits[word] = it.visited_bits[word] | mask
+    }
+    it.pushed_count += 1u32
+    if it.pushed_count > max_entries {
+        fail .DirTreeCycle { entry_id: sid }
+    }
+}
+
+priv fn push_left_spine(
+    mut it: CfbWalkIter,
+    v: CfbView,
+    start_sid: u32,
+    parent_len: u16,
+) fails { CfbError } {
+    let cur: u32 = start_sid
+    while cur != NO_STREAM {
+        mark_walk_pushed(mut it, cur, v.total_dir_entries)?
+        if it.sp >= WALK_STACK_CAP {
+            fail .DepthExceeded { depth: WALK_STACK_CAP }
+        }
+        it.frame_sid[it.sp] = cur
+        it.frame_parent_len[it.sp] = parent_len
+        it.frame_visit_sib[it.sp] = 1u8
+        it.sp += 1u64
+
+        let ev: DirEntryView = v.dir_entry_view(cur)?
+        if ev.obj_type != .Storage && ev.obj_type != .Stream {
+            fail .InvalidDirEntry { entry_id: cur }
+        }
+        cur = ev.left_sibling
+    }
+}
+
+/// Borrow the canonical UTF-8 path bytes of the entry most recently yielded by `next`.
+@inline(always)
+pub fn CfbWalkIter.current_path_bytes(it: CfbWalkIter) -> [u8] {
+    it.path_buf[0u64..it.path_len]
+}
+
+/// Advance the zero-allocation walker to the next directory entry in preorder.
+pub fn CfbWalkIter.next(
+    mut it: CfbWalkIter,
+    v: CfbView,
+) -> Option<DirEntryView> fails { CfbError } {
+    if it.sp == 0u64 {
+        return .None
+    }
+    it.sp -= 1u64
+    let sid: u32 = it.frame_sid[it.sp]
+    let parent_len: u16 = it.frame_parent_len[it.sp]
+    let visit_sib: u8 = it.frame_visit_sib[it.sp]
+
+    let ev: DirEntryView = v.dir_entry_view(sid)?
+    if sid == ROOT_STREAM_ID {
+        if ev.obj_type != .RootStorage {
+            fail .MissingRootEntry
+        }
+        if v.strict && (ev.left_sibling != NO_STREAM || ev.right_sibling != NO_STREAM) {
+            fail .InvalidDirEntry { entry_id: ROOT_STREAM_ID }
+        }
+        it.path_buf[0u64] = 47u8
+        it.path_len = 1u64
+    } else {
+        if ev.obj_type != .Storage && ev.obj_type != .Stream {
+            fail .InvalidDirEntry { entry_id: sid }
+        }
+        let plen: u64 = parent_len.to_u64()
+        if plen + 1u64 >= WALK_PATH_CAP {
+            fail .DepthExceeded { depth: WALK_PATH_CAP }
+        }
+        it.path_buf[plen] = 47u8
+        let name_utf8_len: u64 = decode_utf16le_into(
+            ev.name_utf16,
+            mut it.path_buf[plen + 1u64..WALK_PATH_CAP],
+            sid,
+        )?
+        it.path_len = plen + 1u64 + name_utf8_len
+    }
+
+    if visit_sib != 0u8 && ev.right_sibling != NO_STREAM {
+        push_left_spine(mut it, v, ev.right_sibling, parent_len)?
+    }
+    if ev.obj_type != .Stream && ev.child != NO_STREAM {
+        let child_parent_len: u16 = if sid == ROOT_STREAM_ID {
+            0u16
+        } else {
+            it.path_len.to_u16()
+        }
+        push_left_spine(mut it, v, ev.child, child_parent_len)?
+    }
+
+    .Some(ev)
+}
+
+// ---------------------------------------------------------------------------
+// High-Level Ergonomic Reader (`CfbReader`)
+// ---------------------------------------------------------------------------
+
+/// High-level ergonomic MS-CFB reader wrapping `CfbView` with owned `walk()`
+/// (unbounded depth & entry count) and convenience `read_stream` / `open_stream_path` APIs.
+pub struct CfbReader {
+    priv view: CfbView
+}
+
+/// Open an MS-CFB compound file in permissive mode.
+pub fn CfbReader.open(data: [u8]) -> CfbReader fails { CfbError } {
+    let view: CfbView = CfbView.open(data)?
+    CfbReader { view }
+}
+
+/// Open an MS-CFB compound file in strict mode.
+pub fn CfbReader.open_strict(data: [u8]) -> CfbReader fails { CfbError } {
+    let view: CfbView = CfbView.open_strict(data)?
+    CfbReader { view }
+}
+
+/// Return the format version (`V3` or `V4`).
+@inline(always)
+pub fn CfbReader.version(r: CfbReader) -> CfbVersion {
+    r.view.version()
+}
+
+/// Return the number of regular sectors in the file.
+@inline(always)
+pub fn CfbReader.num_sectors(r: CfbReader) -> u32 {
+    r.view.num_sectors()
+}
+
+/// Return the total number of directory entry slots.
+@inline(always)
+pub fn CfbReader.dir_entry_count(r: CfbReader) -> u32 {
+    r.view.dir_entry_count()
+}
+
+/// Read the Root Storage entry metadata.
+pub fn CfbReader.root_entry(r: CfbReader) -> DirEntry fails { CfbError } {
+    r.view.dir_entry(ROOT_STREAM_ID)?
+}
+
+/// Read directory entry metadata at slot `entry_id`.
+pub fn CfbReader.entry(r: CfbReader, entry_id: u32) -> DirEntry fails { CfbError } {
+    r.view.dir_entry(entry_id)?
+}
+
+/// Look up any storage or stream entry by canonical path (e.g. `"/Tables/Summary"`).
+pub fn CfbReader.open_path(r: CfbReader, path: str) -> DirEntry fails { CfbError } {
+    let ev: DirEntryView = r.view.open_path_view(path)?
+    ev.to_owned()?
+}
+
+/// Look up a stream entry by canonical path, rejecting storages.
+pub fn CfbReader.open_stream_path(r: CfbReader, path: str) -> DirEntry fails { CfbError } {
+    let ev: DirEntryView = r.view.open_stream_path(path)?
+    ev.to_owned()?
+}
+
+/// Read all bytes of the stream at directory slot `entry_id`.
+pub fn CfbReader.read_stream(r: CfbReader, entry_id: u32) -> Vec<u8> fails { CfbError } {
+    r.view.read_stream(entry_id)?
+}
+
+/// Read all bytes of the stream located at `path`.
+pub fn CfbReader.read_stream_path(r: CfbReader, path: str) -> Vec<u8> fails { CfbError } {
+    r.view.read_stream_path(path)?
+}
+
+/// Walk the entire directory tree in canonical preorder (unbounded depth and entry count),
+/// rejecting any directory tree cycle or duplicate reference.
+pub fn CfbReader.walk(r: CfbReader) -> Vec<WalkEntry> fails { CfbError } {
+    let max_entries: u32 = r.view.total_dir_entries
+    if max_entries == 0u32 {
+        fail .MissingRootEntry
+    }
+    let visited: Vec<bool> = Vec.filled<bool>(max_entries.to_u64(), false)
+    let stack_sid: Vec<u32> = Vec.new<u32>()
+    let stack_plen: Vec<u64> = Vec.new<u64>()
+    let stack_vsib: Vec<bool> = Vec.new<bool>()
+    let path_bytes: Vec<u8> = Vec.new<u8>()
+    let out: Vec<WalkEntry> = Vec.new<WalkEntry>()
+    let name_buf: [u8; 128] = [0u8; 128]
+
+    visited[0u64] = true
+    stack_sid.push(ROOT_STREAM_ID)
+    stack_plen.push(0u64)
+    stack_vsib.push(false)
+
+    while !stack_sid.is_empty() {
+        let sid: u32 = stack_sid.pop() catch { std.NotFound => break }
+        let plen: u64 = stack_plen.pop() catch { std.NotFound => break }
+        let vsib: bool = stack_vsib.pop() catch { std.NotFound => break }
+
+        let ev: DirEntryView = r.view.dir_entry_view(sid)?
+        let owned: DirEntry = ev.to_owned()?
+
+        while path_bytes.len() > plen {
+            let _ = path_bytes.pop() catch { std.NotFound => break }
+        }
+        if sid == ROOT_STREAM_ID {
+            if ev.obj_type != .RootStorage {
+                fail .MissingRootEntry
+            }
+            path_bytes.push(47u8)
+        } else {
+            if ev.obj_type != .Storage && ev.obj_type != .Stream {
+                fail .InvalidDirEntry { entry_id: sid }
+            }
+            path_bytes.push(47u8)
+            let nlen: u64 = decode_utf16le_into(ev.name_utf16, mut name_buf, sid)?
+            let k: u64 = 0u64
+            while k < nlen {
+                path_bytes.push(name_buf[k])
+                k += 1u64
+            }
+        }
+
+        let pb: std.bytes.Bytes = std.bytes.Bytes.with_capacity(path_bytes.len())
+        pb.push_bytes(path_bytes.view_of())
+        let full_path: str = pb.into_str() catch {
+            std.Malformed { .. } => fail .InvalidUtf16Name { entry_id: sid },
+        }
+        let cur_path_len: u64 = path_bytes.len()
+        out.push(WalkEntry { path: full_path, entry: owned })
+
+        if vsib && ev.right_sibling != NO_STREAM {
+            let rcur: u32 = ev.right_sibling
+            while rcur != NO_STREAM {
+                if rcur >= max_entries {
+                    fail .InvalidDirEntry { entry_id: rcur }
+                }
+                if visited[rcur.to_u64()] {
+                    fail .DirTreeCycle { entry_id: rcur }
+                }
+                visited[rcur.to_u64()] = true
+                stack_sid.push(rcur)
+                stack_plen.push(plen)
+                stack_vsib.push(true)
+                let rev: DirEntryView = r.view.dir_entry_view(rcur)?
+                rcur = rev.left_sibling
+            }
+        }
+        if ev.obj_type != .Stream && ev.child != NO_STREAM {
+            let cplen: u64 = if sid == ROOT_STREAM_ID { 0u64 } else { cur_path_len }
+            let ccur: u32 = ev.child
+            while ccur != NO_STREAM {
+                if ccur >= max_entries {
+                    fail .InvalidDirEntry { entry_id: ccur }
+                }
+                if visited[ccur.to_u64()] {
+                    fail .DirTreeCycle { entry_id: ccur }
+                }
+                visited[ccur.to_u64()] = true
+                stack_sid.push(ccur)
+                stack_plen.push(cplen)
+                stack_vsib.push(true)
+                let cev: DirEntryView = r.view.dir_entry_view(ccur)?
+                ccur = cev.left_sibling
+            }
+        }
+    }
+    out
+}
