@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>cfb-ole2 | Blood-Libs Pure Blood Library</title>
+  <meta name="description" content="cfb-ole2 (v0.1.0): Pure-Blood (caps: [], 0 unsafe, freestanding wasm32) zero-alloc Microsoft Compound File Binary (MS-CFB / OLE2 v3 512B &amp; v4 4096B) filesystem">
+  <link rel="canonical" href="https://blood-libs.github.io/cfb-ole2/">
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Blood-Libs">
+  <meta property="og:title" content="cfb-ole2 | Blood-Libs Pure Blood Library">
+  <meta property="og:description" content="cfb-ole2 (v0.1.0): Pure-Blood (caps: [], 0 unsafe, freestanding wasm32) zero-alloc Microsoft Compound File Binary (MS-CFB / OLE2 v3 512B &amp; v4 4096B) filesystem">
+  <meta property="og:url" content="https://blood-libs.github.io/cfb-ole2/">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="cfb-ole2 | Blood-Libs Pure Blood Library">
+  <meta name="twitter:description" content="cfb-ole2 (v0.1.0): Pure-Blood (caps: [], 0 unsafe, freestanding wasm32) zero-alloc Microsoft Compound File Binary (MS-CFB / OLE2 v3 512B &amp; v4 4096B) filesystem">
+  <script>(function(){try{var t=localStorage.getItem("blood-libs-theme");if(!t){t=window.matchMedia&&window.matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";}document.documentElement.setAttribute("data-theme",t);}catch(e){}})();</script>
+  <link rel="stylesheet" href="./style.css">
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareSourceCode", "name": "cfb-ole2", "description": "Pure-Blood (caps: [], 0 unsafe, freestanding wasm32) zero-alloc Microsoft Compound File Binary (MS-CFB / OLE2 v3 512B & v4 4096B) filesystem codec: FAT, DIFAT, MiniFAT, Red-Black UTF-16LE tree & writer", "version": "v0.1.0", "programmingLanguage": "Blood", "codeRepository": "https://github.com/Blood-Libs/cfb-ole2", "url": "https://blood-libs.github.io/cfb-ole2/", "license": "https://opensource.org/licenses/MIT", "keywords": ["binary-format", "blood", "blood-lang", "cfb", "compound-file", "msi", "ole2", "wasm32", "zero-alloc", "zero-unsafe"], "dateModified": "2026-12-31"}</script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <div id="live-status" class="sr-only" aria-live="polite"></div>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand-group">
+        <a class="brand" href="../"><svg class="brand-mark" viewBox="0 0 32 32" width="22" height="22" aria-hidden="true"><rect width="32" height="32" rx="7" fill="#161513"/><path d="M16 5.5 L24.5 17.5 A8.8 8.8 0 1 1 7.5 17.5 Z" fill="#9E1B24"/><path d="M16 5.5 L24.5 17.5 A8.8 8.8 0 0 1 16 26.3 Z" fill="#C9333E"/><path d="M16 11 L20 17.2 A4.2 4.2 0 0 1 16 21.8 Z" fill="#F7F6F3" fill-opacity="0.22"/></svg><span>Blood-Libs</span></a>
+        <span class="crumb-sep" aria-hidden="true">/</span><span class="crumb-current">cfb-ole2</span>
+      </div>
+      <nav class="site-nav" id="site-nav" aria-label="Primary">
+        <a href="#install">Install</a><a href="#benchmarks">Benchmarks</a><a href="#documentation">Docs</a><a href="#api">API</a><a href="#changelog">Changelog</a><a href="https://github.com/Blood-Libs/cfb-ole2" rel="noopener">GitHub</a>
+      </nav>
+      <div class="header-actions">
+        <button type="button" class="icon-btn" id="theme-toggle" aria-label="Switch to dark theme">
+          <span class="theme-label">Dark</span>
+        </button>
+        <button type="button" class="icon-btn menu-toggle" id="menu-toggle" aria-expanded="false" aria-controls="site-nav" aria-label="Toggle navigation menu">
+          Menu
+        </button>
+      </div>
+    </div>
+  </header>
+  <main id="main">
+    
+    <section class="masthead">
+      <div class="container">
+        <h1>cfb-ole2</h1>
+        <p class="masthead-sub">Pure-Blood (caps: [], 0 unsafe, freestanding wasm32) zero-alloc Microsoft Compound File Binary (MS-CFB / OLE2 v3 512B &amp; v4 4096B) filesystem codec: FAT, DIFAT, MiniFAT, Red-Black UTF-16LE tree &amp; writer</p>
+        <div class="meta-line"><span>Version <strong class="mono">v0.1.0</strong></span><span>License <strong>MIT</strong></span><span>Purity <strong class="mono">caps: []</strong>, 0 unsafe</span><span>Target <strong class="mono">wasm32-unknown-unknown</strong></span><span>Tests <strong class="tnum">39/39 native passed</strong> (0.93s)</span><span>Upstream <strong>cfb 0.17.0</strong></span></div>
+        <div class="cta-row">
+          <a class="btn-primary" href="https://github.com/Blood-Libs/cfb-ole2" rel="noopener">View source on GitHub</a>
+          <a class="btn-quiet" href="https://github.com/Blood-Libs/cfb-ole2/releases/tag/v0.1.0" rel="noopener">Release v0.1.0</a>
+          <a class="btn-quiet" href="../benchmarks/">All benchmarks</a>
+        </div>
+      </div>
+    </section>
+
+    <div class="container">
+      <section class="section" id="install">
+        <h2>Install</h2>
+        <p class="section-lead">Requires Blood <span class="mono">v0.0.26</span>. Core library declares <span class="mono">caps: []</span> and uses zero <span class="mono">unsafe</span> blocks.</p>
+        <div class="install-grid">
+          <div class="copy-block">
+            <div class="copy-head">
+              <span class="mono">CLI (blood pkg add)</span>
+              <button type="button" class="copy-btn" data-copy="install-cmd" aria-label="Copy install command">Copy</button>
+            </div>
+            <pre><code id="install-cmd"><span class="tok-kw">blood</span> <span class="tok-kw">pkg</span> <span class="tok-kw">add</span> github:Blood-Libs/cfb-ole2@v0.1.0 --name cfb_ole2</code></pre>
+          </div>
+          <div class="copy-block">
+            <div class="copy-head">
+              <span class="mono">package.blood</span>
+              <button type="button" class="copy-btn" data-copy="pkg-blood-snip" aria-label="Copy package.blood snippet">Copy</button>
+            </div>
+            <pre><code id="pkg-blood-snip"><span class="tok-kw">Package</span> {
+    name: <span class="tok-str">&quot;my_app&quot;</span>
+    src: <span class="tok-str">&quot;.&quot;</span>
+    deps: [<span class="tok-kw">Dep</span> { name: <span class="tok-str">&quot;cfb_ole2&quot;</span>, caps: [] }]
+    caps: []
+}</code></pre>
+          </div>
+        </div>
+      </section>
+
+      
+        <section class="section" id="benchmarks">
+          <h2>Benchmarks vs Rust 1.101</h2>
+          <p class="section-lead">Measured on AMD Ryzen 9 9950X3D (Ubuntu 24.04, Blood v0.0.26, rustc 1.101.0) with deterministic fixtures and exact FNV-1a parity checksums. Full suite in <a href="../benchmarks/">Blood-Libs Benchmarks</a>.</p>
+          <div class="bench-grid">
+            <div class="bench-panel">
+              <div class="bench-panel-head">
+                <span class="bench-panel-title">Native x86_64 latency</span>
+                <span class="bench-verdict is-blood">Blood 1.42x faster</span>
+              </div>
+              <div class="bar-row"><span class="bar-label">Blood</span><div class="bar-track"><div class="bar-fill blood" style="width:70.5%"></div></div><span class="bar-val">0.152 ms</span></div>
+              <div class="bar-row"><span class="bar-label">Rust</span><div class="bar-track"><div class="bar-fill rust" style="width:100.0%"></div></div><span class="bar-val">0.216 ms</span></div>
+              <p class="bench-note">239 iters per sample, 15 ABBA rounds, lower is faster.</p>
+            </div>
+            
+            <div class="bench-panel">
+              <div class="bench-panel-head">
+                <span class="bench-panel-title">WASM32 freestanding (0 imports)</span>
+                <span class="bench-verdict is-blood">Blood compiles</span>
+              </div>
+              <div class="bar-row"><span class="bar-label">Blood</span><div class="bar-track"><div class="bar-fill blood" style="width:100%"></div></div><span class="bar-val">0.155 ms</span></div>
+              <div class="bar-row"><span class="bar-label">Rust</span><div class="bar-track"><div class="bar-fill rust" style="width:0%"></div></div><span class="bar-val">N/A</span></div>
+              <p class="bench-note">wasm32 module has 7 host import(s): __wbindgen_externref_xform__.__wbindgen_externref_statics_end, __wbindgen_placeholder__.__wbindgen_object_drop_ref, __wbindgen_placeholder__.__wbindgen_describe, __wbindgen_placeholder__.__wbg___wbindgen_jspi_spawn_poll_43e749171d957b2b, __wbindgen_placeholder__.__wbg___wbindgen_throw_5fdf39e2e70b75b3</p>
+            </div>
+            <div class="bench-panel">
+              <div class="bench-panel-head">
+                <span class="bench-panel-title">Native ELF binary size</span>
+                <span class="bench-verdict is-blood">-57% vs Rust</span>
+              </div>
+              <div class="bar-row"><span class="bar-label">Blood</span><div class="bar-track"><div class="bar-fill blood" style="width:43.0%"></div></div><span class="bar-val">162.6 KiB</span></div>
+              <div class="bar-row"><span class="bar-label">Rust</span><div class="bar-track"><div class="bar-fill rust" style="width:100.0%"></div></div><span class="bar-val">378.5 KiB</span></div>
+              <p class="bench-note">WASM Oz gzip: <strong>7.3 KiB</strong> (Rust N/A freestanding)</p>
+            </div>
+            <div class="bench-panel">
+              <div class="bench-panel-head">
+                <span class="bench-panel-title">Native peak RSS</span>
+                <span class="bench-verdict is-blood">-16% vs Rust</span>
+              </div>
+              <div class="bar-row"><span class="bar-label">Blood</span><div class="bar-track"><div class="bar-fill blood" style="width:83.7%"></div></div><span class="bar-val">1868 KiB</span></div>
+              <div class="bar-row"><span class="bar-label">Rust</span><div class="bar-track"><div class="bar-fill rust" style="width:100.0%"></div></div><span class="bar-val">2232 KiB</span></div>
+              <p class="bench-note">Measured with default overflow traps enabled in Blood.</p>
+            </div>
+          </div>
+          
+          <div class="verify-box">
+            <div><span class="verify-label">Fixture size</span><span class="verify-val">235528 bytes</span></div>
+            <div><span class="verify-label">FNV-1a parity checksum</span><span class="verify-val">16528581780509049518</span></div>
+            <div><span class="verify-label">5x liveness scaling</span><span class="verify-val">Blood 5.02x / Rust 5.11x</span></div>
+            <div style="grid-column: 1 / -1;"><span class="verify-label">Fixture SHA-256</span><span class="verify-val">8bef0cfb09386f9f6a6cac763ead44401b58426955c594f3edbca8231660ee8e</span></div>
+          </div>
+          <div class="caveat-box"><strong>Methodology note</strong><p><strong>Blood is 1.42× faster natively</strong> (<code>0.152 ms</code> vs <code>0.216 ms</code>) and Blood runs <strong>100% freestanding in WASM32</strong> (<code>0.155 ms</code>, <code>7.3 KiB</code> <code>Oz</code> gz, <code>0</code> host imports), whereas <code>cfb</code> 0.17.0 fails freestanding <code>wasm32-unknown-unknown</code>, with <code>0 unsafe</code>, <code>caps: []</code>, -57% native ELF, and -16% Peak RSS.</p></div>
+        </section>
+
+      <section class="section" id="documentation">
+        <h2>Documentation</h2>
+        <div class="prose"><p>Clean-room, zero-allocation binary codec for the <strong>Microsoft Compound File Binary Format (MS-CFB / OLE2, Versions 3 and 4)</strong> — the embedded filesystem (FAT + DIFAT + MiniFAT + MiniStream + UTF-16LE Red-Black Directory Tree) used by <code>.msi</code>, <code>.doc</code>, <code>.xls</code>, <code>.ppt</code>, <code>.msg</code>, and Windows structured storage archives — written in pure <strong>Blood <code>v0.0.26</code></strong>, inspired by <code>mdsteele/rust-cfb</code> (<code>cfb 0.17.0</code>).</p>
+<p>Supported format features:</p>
+<ul><li><strong>MS-CFB Header &amp; Constants (<code>header.blood</code>):</strong></li><li>Full 512-byte header parser (<code>parse_header</code> permissive &amp; <code>parse_header_strict</code> strict) covering magic signature <code>D0 CF 11 E0 A1 B1 1A E1</code>, byte order <code>0xFFFE</code>, Version 3 (<code>sector_shift = 9</code> -&gt; 512 B sectors, 32-bit stream lengths) and Version 4 (<code>sector_shift = 12</code> -&gt; 4096 B sectors, 64-bit stream lengths), <code>mini_sector_shift = 6</code> (64 B mini-sectors), <code>mini_stream_cutoff = 4096</code>, and all 109 inline DIFAT entries.</li><li>All spec sentinel constants: <code>MAX_REG_SECT</code>, <code>INVALID_SECT</code>, <code>DIFSECT</code>, <code>FATSECT</code>, <code>ENDOFCHAIN</code>, <code>FREESECT</code>, <code>NO_STREAM</code>, <code>ROOT_STREAM_ID</code>, <code>MAX_REG_SID</code>.</li><li><strong>FAT / DIFAT / MiniFAT &amp; Zero-Copy Cycle-Safe Reader (<code>fat.blood</code>):</strong></li><li>Direct in-memory <code>[u8]</code> view (<code>CfbView</code>) with zero file copying and zero heap allocations (<code>@budget(max_heap_allocs: 0)</code> proven).</li><li>O(1) FAT lookups across the 109 inline header DIFAT slots and extended DIFAT chains (<code>num_fat_sectors &gt; 109</code>), with Brent cycle detection and strict bounds checks (anti-DoS).</li><li>Transparent handling of regular streams (<code>&gt;= 4096</code> B via FAT) and mini-streams (<code>&lt; 4096</code> B via MiniFAT inside Root Entry&#x27;s MiniStream container).</li><li>Zero-copy <code>StreamChunkIter</code> (coalescing physically adjacent sectors and same-sector mini-sectors while validating every hop), <code>read_stream_chunks</code>, <code>fold_stream_bytes</code>, <code>read_stream_into</code>, and ergonomic <code>read_stream_bytes</code> / <code>read_stream</code>.</li><li><strong>Directory Tree &amp; UTF-16LE Names (<code>dir.blood</code>):</strong></li><li>128-byte directory entries (<code>DirEntryView</code> zero-alloc &amp; <code>DirEntry</code> owned) with UTF-16LE &lt;-&gt; UTF-8 decoding/encoding including UTF-16 surrogate pairs (rejecting lone surrogates), <code>ObjType</code>, <code>NodeColor</code>, <code>clsid</code> (<code>[u8; 16]</code>), <code>state_bits</code>, Windows FILETIME <code>creation_time</code> &amp; <code>modified_time</code>, <code>start_sector</code>, and version-masked <code>stream_len</code>.</li><li>Exact MS-CFB / Windows <code>ole32</code> case-insensitive shortlex UTF-16 name ordering (<code>compare_cfb_names</code>, <code>compare_cfb_names_utf16le</code>).</li><li>Zero-allocation canonical preorder traversal (<code>CfbWalkIter</code>, matching <code>cfb::CompoundFile::walk()</code>) with O(1) bitset cycle detection, zero-alloc path resolution (<code>open_path_view</code>, <code>open_stream_path</code>, supporting <code>.</code> and <code>..</code>), and unbounded-depth <code>CfbReader.walk()</code>.</li><li><strong>Complete v3 &amp; v4 Encoder (<code>writer.blood</code>):</strong></li><li><code>CfbWriter</code> (<code>new_v3</code>, <code>new_v4</code>) generating 100% strict-spec MS-CFB archives: Root Storage &amp; nested storage metadata (CLSID, state bits, FILETIME timestamps), automatic mini-stream vs regular-stream placement at the 4096 B cutoff, MiniStream + MiniFAT packing, perfectly balanced Red-Black sibling trees in exact MS-CFB shortlex order, and fixed-point FAT + extended DIFAT layout.</li></ul>
+<p>Design highlights:</p>
+<ul><li><strong>Pure &amp; freestanding:</strong> <code>caps: []</code>, <code>0 unsafe</code>, <code>0 extern service</code>, zero external dependencies (<code>std</code> only), zero disk/network I/O — runs identically on native LLVM, BIR VM, and freestanding <code>wasm32-unknown-unknown</code> (<code>0</code> host imports).</li><li><strong>Zero-allocation fast path:</strong> <code>parse_header_strict</code>, <code>CfbView.open_strict</code>, <code>open_stream_path</code>, <code>CfbWalkIter</code>, and <code>StreamChunkIter</code> perform <strong>0 heap allocations</strong> — proven by <code>@budget(max_heap_allocs: 0)</code> tests in <code>property_tests.blood</code> and across the full 235 KiB v3 + v4 benchmark fixture.</li></ul>
+<h2 id="doc-installation">Installation<a class="heading-anchor" href="#doc-installation" aria-label="Link to section">#</a></h2>
+<p>Add <code>cfb_ole2</code> to your <code>package.blood</code>:</p>
+<div class="copy-block"><div class="copy-head"><span class="mono">blood</span><button type="button" class="copy-btn" data-copy="doc-code-1" aria-label="Copy blood snippet">Copy</button></div><pre><code id="doc-code-1"><span class="tok-kw">Package</span> {
+    name: <span class="tok-str">&quot;my_ole2_tool&quot;</span>
+    src: <span class="tok-str">&quot;.&quot;</span>
+    deps: [
+        <span class="tok-kw">Dep</span> { name: <span class="tok-str">&quot;cfb_ole2&quot;</span>, git: <span class="tok-str">&quot;https://github.com/Blood-Libs/cfb-ole2&quot;</span>, tag: <span class="tok-str">&quot;v0.1.0&quot;</span>, caps: [] }
+    ]
+    caps: []
+}</code></pre></div>
+<h2 id="doc-quick-start">Quick Start<a class="heading-anchor" href="#doc-quick-start" aria-label="Link to section">#</a></h2>
+<h3 id="doc-building-a-compound-file-v3-or-v4">Building a Compound File (v3 or v4)<a class="heading-anchor" href="#doc-building-a-compound-file-v3-or-v4" aria-label="Link to section">#</a></h3>
+<div class="copy-block"><div class="copy-head"><span class="mono">blood</span><button type="button" class="copy-btn" data-copy="doc-code-2" aria-label="Copy blood snippet">Copy</button></div><pre><code id="doc-code-2"><span class="tok-kw">let</span> w: cfb_ole2.CfbWriter = cfb_ole2.CfbWriter.new_v3()
+<span class="tok-kw">let</span> _ = w.create_storage(<span class="tok-str">&quot;/Tables&quot;</span>)?
+<span class="tok-kw">let</span> _ = w.add_stream(<span class="tok-str">&quot;/Tables/Property&quot;</span>, <span class="tok-str">&quot;small-mini-stream&quot;</span>)?
+<span class="tok-kw">let</span> _ = w.add_stream_all(<span class="tok-str">&quot;/Binaries/Blob&quot;</span>, large_payload_bytes)?
+<span class="tok-kw">let</span> raw: <span class="tok-type">Vec</span>&lt;<span class="tok-type">u8</span>&gt; = w.finish()</code></pre></div>
+<h3 id="doc-zero-alloc-tree-walk-stream-chunk-reading">Zero-Alloc Tree Walk &amp; Stream Chunk Reading<a class="heading-anchor" href="#doc-zero-alloc-tree-walk-stream-chunk-reading" aria-label="Link to section">#</a></h3>
+<div class="copy-block"><div class="copy-head"><span class="mono">blood</span><button type="button" class="copy-btn" data-copy="doc-code-3" aria-label="Copy blood snippet">Copy</button></div><pre><code id="doc-code-3"><span class="tok-kw">let</span> v: cfb_ole2.CfbView = cfb_ole2.CfbView.open_strict(raw.view_of())?
+<span class="tok-kw">let</span> wit: cfb_ole2.CfbWalkIter = v.walk_iter()?
+<span class="tok-kw">loop</span> {
+    <span class="tok-kw">match</span> wit.next(v)? {
+        .Some(ev) =&gt; {
+            <span class="tok-kw">let</span> path: [<span class="tok-type">u8</span>] = wit.current_path_bytes()
+            <span class="tok-kw">if</span> ev.obj_type == .Stream {
+                <span class="tok-kw">let</span> sit: cfb_ole2.StreamChunkIter = v.stream_chunks(ev.start_sector, ev.stream_len)?
+                <span class="tok-kw">loop</span> {
+                    <span class="tok-kw">match</span> sit.next(v)? {
+                        .Some(chunk) =&gt; {
+                            <span class="tok-kw">let</span> _ = (path.len(), chunk.len())
+                        },
+                        .None =&gt; <span class="tok-kw">break</span>,
+                    }
+                }
+            }
+        },
+        .None =&gt; <span class="tok-kw">break</span>,
+    }
+}</code></pre></div>
+<h3 id="doc-high-level-path-lookup-cfbreader">High-Level Path Lookup (<code>CfbReader</code>)<a class="heading-anchor" href="#doc-high-level-path-lookup-cfbreader" aria-label="Link to section">#</a></h3>
+<div class="copy-block"><div class="copy-head"><span class="mono">blood</span><button type="button" class="copy-btn" data-copy="doc-code-4" aria-label="Copy blood snippet">Copy</button></div><pre><code id="doc-code-4"><span class="tok-kw">let</span> r: cfb_ole2.CfbReader = cfb_ole2.CfbReader.open(raw.view_of())?
+<span class="tok-kw">let</span> data: <span class="tok-type">Vec</span>&lt;<span class="tok-type">u8</span>&gt; = r.read_stream_path(<span class="tok-str">&quot;/tables/property&quot;</span>)?
+<span class="tok-kw">let</span> entries: <span class="tok-type">Vec</span>&lt;cfb_ole2.WalkEntry&gt; = r.walk()?</code></pre></div>
+<h2 id="doc-module-overview">Module Overview<a class="heading-anchor" href="#doc-module-overview" aria-label="Link to section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>File</th><th>Responsibility</th></tr></thead><tbody><tr><td><code>error.blood</code></td><td>Zero-allocation <code>@derive(Copy, Eq, Show)</code> <code>CfbError</code> taxonomy</td></tr><tr><td><code>header.blood</code></td><td>MS-CFB constants, <code>CfbVersion</code>, <code>CfbHeader</code>, zero-alloc <code>parse_header</code> / <code>parse_header_strict</code></td></tr><tr><td><code>fat.blood</code></td><td>Zero-alloc <code>CfbView</code>, O(1) FAT/DIFAT/MiniFAT lookups, Brent cycle detection, <code>StreamChunkIter</code>, <code>read_stream_chunks</code>, <code>fold_stream_bytes</code>, <code>read_stream_bytes</code></td></tr><tr><td><code>dir.blood</code></td><td><code>ObjType</code>, <code>NodeColor</code>, UTF-16LE &lt;-&gt; UTF-8 (with surrogate pairs), MS-CFB shortlex comparison, <code>DirEntryView</code>, <code>DirEntry</code>, zero-alloc <code>CfbWalkIter</code>, <code>open_stream_path</code>, <code>CfbReader</code></td></tr><tr><td><code>writer.blood</code></td><td>Complete MS-CFB v3 &amp; v4 <code>CfbWriter</code> (storages, mini-streams, regular streams, balanced RB trees, MiniFAT, FAT + extended DIFAT)</td></tr><tr><td><code>cfb_tests.blood</code></td><td>32 unit, boundary, Unicode, Red-Black, extended DIFAT, and adversarial cycle/corruption tests</td></tr><tr><td><code>property_tests.blood</code></td><td>7 tests: three <code>@budget(max_heap_allocs: 0)</code> proofs, <code>std.Tape</code> v3/v4 &amp; UTF-16LE round-trip properties, and zero-trap fuzzing</td></tr></tbody></table></div>
+<h2 id="doc-feature-parity-vs-upstream-mdsteelerust-cfb-0170">Feature Parity vs Upstream (<code>mdsteele/rust-cfb</code> <code>0.17.0</code>)<a class="heading-anchor" href="#doc-feature-parity-vs-upstream-mdsteelerust-cfb-0170" aria-label="Link to section">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>Feature</th><th>Status</th><th>Notes</th></tr></thead><tbody><tr><td>MS-CFB v3 (512B) &amp; v4 (4096B) read &amp; write</td><td>Full</td><td>Strict and permissive validation modes</td></tr><tr><td>FAT + 109 inline DIFAT + extended DIFAT chains</td><td>Full</td><td>O(1) direct <code>[u8]</code> lookup with Brent cycle detection</td></tr><tr><td>MiniStream + MiniFAT (<code>&lt; 4096</code> B cutoff)</td><td>Full</td><td>Automatic placement on write; zero-copy chunk slices on read</td></tr><tr><td>UTF-16LE directory names + surrogate pairs</td><td>Full</td><td>Rejects odd lengths &amp; unpaired surrogates</td></tr><tr><td>MS-CFB shortlex case-insensitive RB-tree ordering</td><td>Full</td><td>Matches Windows <code>ole32</code> length-first uppercase semantics</td></tr><tr><td>Preorder <code>walk()</code> &amp; case-insensitive path lookup</td><td>Full</td><td>Bit-identical order to <code>cfb::CompoundFile::walk()</code>; supports <code>.</code> and <code>..</code></td></tr><tr><td>Zero-allocation read &amp; walk fast path</td><td>Beyond upstream</td><td><code>@budget(max_heap_allocs: 0)</code> across header, walk, mini-streams, and regular streams</td></tr><tr><td>Anti-DoS cycle detection (DIFAT/FAT/MiniFAT/Dir/Tree)</td><td>Full</td><td>O(1) Brent chain detector + push-time visited bitset</td></tr></tbody></table></div>
+<h2 id="doc-benchmarks-blood-v0026-pkg-v010-vs-rust-1101">Benchmarks (Blood <code>v0.0.26</code> / pkg <code>v0.1.0</code> vs Rust <code>1.101</code>)<a class="heading-anchor" href="#doc-benchmarks-blood-v0026-pkg-v010-vs-rust-1101" aria-label="Link to section">#</a></h2>
+<p>Measured on Linux x86_64 (AMD Ryzen 9 9950X3D, Ubuntu 24.04 Docker, Clang 18.1.3, LLD/<code>wasm-ld</code> 18.1.3, <code>rustc 1.101.0</code>, Node.js v22.24.0 V8, <code>wasm-opt</code> 108, <code>gzip -9 -n</code>) against <code>cfb</code> 0.17.0 using identical fixtures, identical FNV-1a 64-bit output checksums (<code>16528581780509049518</code>), ABBA interleaving, and <code>5×</code> liveness gates. Full harness and all 159 libraries: <a href="../benchmarks/"><code>Blood-Libs/benchmarks</code></a>.</p>
+<p><strong>Workload:</strong> 149-cfb-ole2 Benchmark Workload (MS-CFB / OLE2 v3 512B &amp; v4 4096B Full Tree Walk + All-Stream Read)</p>
+<div class="table-wrap"><table><thead><tr><th>Metric</th><th class="num">Blood <code>v0.0.26</code> (<code>0 unsafe</code>)</th><th class="num">Rust <code>1.101</code> (<code>lto=fat</code>)</th><th>Comparison</th></tr></thead><tbody><tr><td><strong>Native x86_64 speed</strong> (median, 15 ABBA)</td><td class="num">0.152 ms/call</td><td class="num">0.216 ms/call</td><td><strong>Blood 1.42× faster</strong></td></tr><tr><td><strong>Native Peak RSS</strong> (<code>/usr/bin/time -v</code>)</td><td class="num">1868 KiB</td><td class="num">2232 KiB</td><td>-16%</td></tr><tr><td><strong>Native ELF binary</strong> (stripped release)</td><td class="num">162.6 KiB</td><td class="num">378.5 KiB</td><td>-57%</td></tr><tr><td><strong>Release build time</strong> (cold)</td><td class="num">1.8s</td><td class="num">3.9s</td><td>2.2× faster Blood build</td></tr><tr><td><strong>WASM32 speed</strong> (Node V8, 0 host imports)</td><td class="num">0.155 ms/call</td><td class="num">N/A (not freestanding)</td><td>Only Blood runs freestanding</td></tr><tr><td><strong>WASM32 <code>speed</code> size</strong> (raw / <code>gzip -9 -n</code>)</td><td class="num">19.1 KiB / <strong>9.0 KiB</strong></td><td class="num">N/A</td><td>Freestanding Blood only</td></tr><tr><td><strong>WASM32 <code>size + wasm-opt -Oz</code></strong> (raw / gz)</td><td class="num">14.5 KiB / <strong>7.3 KiB</strong></td><td class="num">N/A</td><td>Freestanding Blood only</td></tr><tr><td><strong>Native LLVM test suite</strong> (<code>--engine native</code>)</td><td class="num"><code>ok listed=0 picked=39 executed=39 passed=39 failed=0 skipped=0 refused=0</code> (0.93s)</td><td class="num">—</td><td>0 failed, 0 refused</td></tr></tbody></table></div>
+<blockquote><p><strong>Honest note:</strong> <strong>Blood is 1.42× faster natively</strong> (<code>0.152 ms</code> vs <code>0.216 ms</code>) and Blood runs <strong>100% freestanding in WASM32</strong> (<code>0.155 ms</code>, <code>7.3 KiB</code> <code>Oz</code> gz, <code>0</code> host imports), whereas <code>cfb</code> 0.17.0 fails freestanding <code>wasm32-unknown-unknown</code>, with <code>0 unsafe</code>, <code>caps: []</code>, -57% native ELF, and -16% Peak RSS.</p></blockquote></div>
+      </section>
+
+      
+    <section class="section" id="api">
+      <h2>API &amp; Modules</h2>
+      <p class="section-lead">8 Blood files, 4,984 LOC, 8 public functions, and 39 public types/constants extracted directly from <span class="mono">main</span>.</p>
+      
+      <div class="toolbar">
+        <div class="field field-search">
+          <label for="mod-search">Filter modules and symbols</label>
+          <input id="mod-search" class="input" type="search" placeholder="Search file path, pub fn, struct, enum..." autocomplete="off">
+        </div>
+      </div>
+      <div class="results-bar">
+        <span id="mod-count">Showing 7 of 7 files</span>
+      </div>
+      <div class="module-list" id="mod-list">
+        <details class="module-row" data-search="dir.blood pub fn cfb_uppercase_u16(u: u16) -&gt; u16 pub fn decode_utf16le_into( raw_utf16le: [u8], mut dst: [u8], entry_id: u32, ) -&gt; u64 fails pub fn decode_utf16le_to_str(raw_utf16le: [u8], entry_id: u32) -&gt; str fails pub fn encode_utf8_name_utf16le( name_bytes: [u8], mut dst: [u8], allow_root: bool, ) -&gt; u64 fails pub fn compare_cfb_names_utf16le(a: [u8], b: [u8]) -&gt; i32 pub fn compare_cfb_names(a: str, b: str) -&gt; i32 fails pub enum objtype pub enum nodecolor pub struct direntryview pub struct direntry pub struct walkentry pub struct cfbwalkiter pub struct cfbreader"><summary><span class="mod-file">dir.blood</span><span class="mod-meta mod-hide-sm">1091 LOC</span><span class="mod-meta mod-hide-sm">7 types</span><span class="mod-meta">6 pub fn</span></summary><div class="mod-body"><p class="mod-group-label">Public types & constants</p><ul class="mod-sig-list"><li><span class="tok-kw">pub</span> <span class="tok-kw">enum</span> ObjType</li><li><span class="tok-kw">pub</span> <span class="tok-kw">enum</span> NodeColor</li><li><span class="tok-kw">pub</span> <span class="tok-kw">struct</span> DirEntryView</li><li><span class="tok-kw">pub</span> <span class="tok-kw">struct</span> DirEntry</li><li><span class="tok-kw">pub</span> <span class="tok-kw">struct</span> WalkEntry</li><li><span class="tok-kw">pub</span> <span class="tok-kw">struct</span> CfbWalkIter</li><li><span class="tok-kw">pub</span> <span class="tok-kw">struct</span> CfbReader</li></ul><p class="mod-group-label">Public functions</p><ul class="mod-sig-list"><li><span class="tok-kw">pub</span> <span class="tok-kw">fn</span> cfb_uppercase_u16(u: <span class="tok-type">u16</span>) -&gt; <span class="tok-type">u16</span></li><li><span class="tok-kw">pub</span> <span class="tok-kw">fn</span> decode_utf16le_into( raw_utf16le: [<span class="tok-type">u8</span>], <span class="tok-kw">mut</span> dst: [<span class="tok-type">u8</span>], entry_id: <span class="tok-type">u32</span>, ) -&gt; <span class="tok-type">u64</span> <span class="tok-kw">fails</span></li><li><span class="tok-kw">pub</span> <span class="tok-kw">fn</span> decode_utf16le_to_str(raw_utf16le: [<span class="tok-type">u8</span>], entry_id: <span class="tok-type">u32</span>) -&gt; <span class="tok-type">str</span> <span class="tok-kw">fails</span></li><li><span class="tok-kw">pub</span> <span class="tok-kw">fn</span> encode_utf8_name_utf16le( name_bytes: [<span class="tok-type">u8</span>], <span class="tok-kw">mut</span> dst: [<span class="tok-type">u8</span>], allow_root: <span class="tok-type">bool</span>, ) -&gt; <span class="tok-type">u64</span> <span class="tok-kw">fails</span></li><li><span class="tok-kw">pub</span> <span class="tok-kw">fn</span> compare_cfb_names_utf16le(a: [<span class="tok-type">u8</span>], b: [<span class="tok-type">u8</span>]) -&gt; <span class="tok-type">i32</span></li><li><span class="tok-kw">pub</span> <span class="tok-kw">fn</span> compare_cfb_names(a: <span class="tok-type">str</span>, b: <span class="tok-type">str</span>) -&gt; <span class="tok-type">i32</span> <span class="tok-kw">fails</span></li></ul><p style="margin:0.75rem 0 0;font-size:0.8125rem;"><a href="https://github.com/Blood-Libs/cfb-ole2/blob/main/dir.blood" rel="noopener">View dir.blood on GitHub</a></p></div></details><details class="module-row" data-search="error.blood  pub enum cfberror"><summary><span class="mod-file">error.blood</span><span class="mod-meta mod-hide-sm">73 LOC</span><span class="mod-meta mod-hide-sm">1 types</span><span class="mod-meta">0 pub fn</span></summary><div class="mod-body"><p class="mod-group-label">Public types & constants</p><ul class="mod-sig-list"><li><span class="tok-kw">pub</span> <span class="tok-kw">enum</span> CfbError</li></ul><p style="margin:0.75rem 0 0;font-size:0.8125rem;"><a href="https://github.com/Blood-Libs/cfb-ole2/blob/main/error.blood" rel="noopener">View error.blood on GitHub</a></p></div></details><details class="module-row" data-search="fat.blood  pub struct cfbview pub struct streamchunkiter"><summary><span class="mod-file">fat.blood</span><span class="mod-meta mod-hide-sm">1234 LOC</span><span class="mod-meta mod-hide-sm">2 types</span><span class="mod-meta">0 pub fn</span></summary><div class="mod-body"><p class="mod-group-label">Public types & constants</p><ul class="mod-sig-list"><li><span class="tok-kw">pub</span> <span class="tok-kw">struct</span> CfbView</li><li><span class="tok-kw">pub</span> <span class="tok-kw">struct</span> StreamChunkIter</li></ul><p style="margin:0.75rem 0 0;font-size:0.8125rem;"><a href="https://github.com/Blood-Libs/cfb-ole2/blob/main/fat.blood" rel="noopener">View fat.blood on GitHub</a></p></div></details><details class="module-row" data-search="header.blood pub fn parse_header(data: [u8]) -&gt; cfbheader fails pub fn parse_header_strict(data: [u8]) -&gt; cfbheader fails pub const header_len pub const dir_entry_len pub const num_header_difat pub const magic_bytes pub const magic_u64_le pub const minor_version pub const major_version_v3 pub const major_version_v4 pub const byte_order_le pub const sector_shift_v3 pub const sector_shift_v4 pub const sector_len_v3 pub const sector_len_v4 pub const mini_sector_shift pub const mini_sector_len pub const mini_stream_cutoff pub const max_reg_sect pub const invalid_sect pub const difsect pub const fatsect pub const endofchain pub const freesect pub const no_stream pub const root_stream_id pub const max_reg_sid pub const max_name_utf16_len pub enum cfbversion pub struct cfbheader"><summary><span class="mod-file">header.blood</span><span class="mod-meta mod-hide-sm">389 LOC</span><span class="mod-meta mod-hide-sm">28 types</span><span class="mod-meta">2 pub fn</span></summary><div class="mod-body"><p class="mod-group-label">Public types & constants</p><ul class="mod-sig-list"><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> HEADER_LEN</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> DIR_ENTRY_LEN</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> NUM_HEADER_DIFAT</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> MAGIC_BYTES</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> MAGIC_U64_LE</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> MINOR_VERSION</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> MAJOR_VERSION_V3</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> MAJOR_VERSION_V4</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> BYTE_ORDER_LE</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> SECTOR_SHIFT_V3</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> SECTOR_SHIFT_V4</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> SECTOR_LEN_V3</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> SECTOR_LEN_V4</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> MINI_SECTOR_SHIFT</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> MINI_SECTOR_LEN</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> MINI_STREAM_CUTOFF</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> MAX_REG_SECT</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> INVALID_SECT</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> DIFSECT</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> FATSECT</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> ENDOFCHAIN</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> FREESECT</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> NO_STREAM</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> ROOT_STREAM_ID</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> MAX_REG_SID</li><li><span class="tok-kw">pub</span> <span class="tok-kw">const</span> MAX_NAME_UTF16_LEN</li><li><span class="tok-kw">pub</span> <span class="tok-kw">enum</span> CfbVersion</li><li><span class="tok-kw">pub</span> <span class="tok-kw">struct</span> CfbHeader</li></ul><p class="mod-group-label">Public functions</p><ul class="mod-sig-list"><li><span class="tok-kw">pub</span> <span class="tok-kw">fn</span> parse_header(data: [<span class="tok-type">u8</span>]) -&gt; CfbHeader <span class="tok-kw">fails</span></li><li><span class="tok-kw">pub</span> <span class="tok-kw">fn</span> parse_header_strict(data: [<span class="tok-type">u8</span>]) -&gt; CfbHeader <span class="tok-kw">fails</span></li></ul><p style="margin:0.75rem 0 0;font-size:0.8125rem;"><a href="https://github.com/Blood-Libs/cfb-ole2/blob/main/header.blood" rel="noopener">View header.blood on GitHub</a></p></div></details><details class="module-row" data-search="writer.blood  pub struct cfbwriter"><summary><span class="mod-file">writer.blood</span><span class="mod-meta mod-hide-sm">766 LOC</span><span class="mod-meta mod-hide-sm">1 types</span><span class="mod-meta">0 pub fn</span></summary><div class="mod-body"><p class="mod-group-label">Public types & constants</p><ul class="mod-sig-list"><li><span class="tok-kw">pub</span> <span class="tok-kw">struct</span> CfbWriter</li></ul><p style="margin:0.75rem 0 0;font-size:0.8125rem;"><a href="https://github.com/Blood-Libs/cfb-ole2/blob/main/writer.blood" rel="noopener">View writer.blood on GitHub</a></p></div></details><details class="module-row" data-search="cfb_tests.blood test suite"><summary><span class="mod-file">cfb_tests.blood</span><span class="mod-meta mod-hide-sm">1051 LOC</span><span class="mod-meta mod-hide-sm">Test suite</span><span class="mod-meta">0 tests</span></summary><div class="mod-body"><p style="margin:0;font-size:0.8125rem;">Verification test file. <a href="https://github.com/Blood-Libs/cfb-ole2/blob/main/cfb_tests.blood" rel="noopener">View cfb_tests.blood on GitHub</a></p></div></details><details class="module-row" data-search="property_tests.blood test suite"><summary><span class="mod-file">property_tests.blood</span><span class="mod-meta mod-hide-sm">380 LOC</span><span class="mod-meta mod-hide-sm">Test suite</span><span class="mod-meta">0 tests</span></summary><div class="mod-body"><p style="margin:0;font-size:0.8125rem;">Verification test file. <a href="https://github.com/Blood-Libs/cfb-ole2/blob/main/property_tests.blood" rel="noopener">View property_tests.blood on GitHub</a></p></div></details>
+      </div>
+    </section>
+
+      
+        <section class="section" id="changelog">
+          <h2>Changelog</h2>
+          <div class="prose"><p>All notable changes to <code>cfb_ole2</code> will be documented in this file.</p>
+<h2 id="chg-010---2026-12-31">[0.1.0] - 2026-12-31<a class="heading-anchor" href="#chg-010---2026-12-31" aria-label="Link to section">#</a></h2>
+<h3 id="chg-added">Added<a class="heading-anchor" href="#chg-added" aria-label="Link to section">#</a></h3>
+<ul><li><strong>Zero-allocation error taxonomy (<code>error.blood</code>):</strong></li><li><code>@derive(Copy, Eq, Show)</code> <code>CfbError</code> covering header validation, DIFAT/FAT/MiniFAT/directory cycles, out-of-bounds sector and mini-sector references, truncated chains and buffers, UTF-16LE name validation, path resolution, duplicate entries, and depth limits.</li><li><strong>MS-CFB header &amp; constants (<code>header.blood</code>):</strong></li><li>Full MS-CFB v3 (512B sectors) and v4 (4096B sectors) header parser (<code>parse_header</code> and <code>parse_header_strict</code>), <code>CfbVersion</code>, <code>CfbHeader</code> (including all 109 inline DIFAT entries), and all sentinel constants (<code>MAX_REG_SECT</code>, <code>DIFSECT</code>, <code>FATSECT</code>, <code>ENDOFCHAIN</code>, <code>FREESECT</code>, <code>NO_STREAM</code>).</li><li><strong>Zero-copy FAT / DIFAT / MiniFAT engine (<code>fat.blood</code>):</strong></li><li>Zero-allocation <code>CfbView</code> reading directly over <code>[u8]</code> with inline stack sector caches, O(1) FAT/DIFAT/MiniFAT lookups (including extended DIFAT chains for <code>num_fat_sectors &gt; 109</code>), and Brent cycle detection.</li><li>Zero-allocation <code>StreamChunkIter</code> (coalescing adjacent regular sectors and consecutive same-sector mini-sectors), <code>read_stream_chunks</code>, <code>fold_stream_bytes</code>, <code>read_stream_into</code>, <code>read_stream_bytes</code>, <code>validate_fat_chain</code>, and <code>validate_minifat_chain</code>.</li><li><strong>Directory tree, UTF-16LE codec &amp; reader (<code>dir.blood</code>):</strong></li><li>128-byte directory entry parsing (<code>DirEntryView</code> and <code>DirEntry</code>) with UTF-16LE &lt;-&gt; UTF-8 conversion including surrogate pairs, <code>ObjType</code>, <code>NodeColor</code>, CLSID <code>[u8; 16]</code>, state bits, and Windows FILETIME timestamps.</li><li>MS-CFB / <code>ole32</code> shortlex case-insensitive UTF-16 comparison (<code>compare_cfb_names</code>, <code>compare_cfb_names_utf16le</code>).</li><li>Zero-allocation preorder walker (<code>CfbWalkIter</code>, matching <code>cfb::CompoundFile::walk()</code>) with push-time cycle detection, zero-alloc <code>open_path_view</code> / <code>open_stream_path</code>, and unbounded <code>CfbReader</code>.</li><li><strong>Complete MS-CFB v3 &amp; v4 writer (<code>writer.blood</code>):</strong></li><li><code>CfbWriter</code> with Root Storage &amp; nested storage metadata, automatic mini-stream vs regular stream placement at the 4096 B cutoff, MiniStream + MiniFAT packing, perfectly balanced Red-Black sibling trees in exact MS-CFB shortlex order, and fixed-point FAT + extended DIFAT serialization.</li><li><strong>Verification suite (39 tests):</strong></li><li>32 unit, boundary, Unicode, Red-Black invariant, extended DIFAT, and anti-DoS cycle tests in <code>cfb_tests.blood</code>.</li><li>7 property, fuzz, and <code>@budget(max_heap_allocs: 0)</code> proof tests in <code>property_tests.blood</code>.</li></ul></div>
+        </section>
+
+      <section class="section" id="related">
+        <h2>Related Packages</h2>
+        <p class="section-lead">Category: Systems, Binaries &amp; Infra. Topics: binary-format, blood, blood-lang, cfb, compound-file, msi, ole2, wasm32, zero-alloc, zero-unsafe.</p>
+        <div class="related-grid"><a class="pkg-card" href="../msi-installer/"><div class="pkg-card-top"><span class="pkg-name">msi-installer</span><span class="pkg-ver">v0.1.0</span></div><p class="pkg-desc">Microsoft Windows Installer (.msi) codec: embedded MS-CFB v3/v4, 6-bit stream names, _StringPool/_StringData, columnar tables, SummaryInformation &amp; MsiWriter</p></a><a class="pkg-card" href="../rpm-package/"><div class="pkg-card-top"><span class="pkg-name">rpm-package</span><span class="pkg-ver">v0.1.0</span></div><p class="pkg-desc">Zero-alloc Linux RPM v3/v4 binary package codec: 96B Lead, Signature/Immutable headers, file/dep/changelog iterators, rpmvercmp EVR/NEVRA &amp; RpmWriter</p></a><a class="pkg-card" href="../win-lnk/"><div class="pkg-card-top"><span class="pkg-name">win-lnk</span><span class="pkg-ver">v0.1.0</span></div><p class="pkg-desc">Zero-alloc Microsoft Shell Link [MS-SHLLINK] (.lnk) binary codec: 76B header, LinkTargetIDList, LinkInfo, UTF-16LE/CP1252 StringData, all 11 ExtraData blocks &amp; ShellLinkWriter</p></a><a class="pkg-card" href="../ion/"><div class="pkg-card-top"><span class="pkg-name">ion</span><span class="pkg-ver">v0.1.0</span></div><p class="pkg-desc">Amazon Ion 1.0 text &amp; binary serialization format (symbol tables, annotations, typed nulls, timestamps, decimals, transcoding)</p></a><a class="pkg-card" href="../bincode/"><div class="pkg-card-top"><span class="pkg-name">bincode</span><span class="pkg-ver">v0.1.0</span></div><p class="pkg-desc">Bincode v2 + v1 legacy binary wire codec with Varint/ZigZag, Fixint, big/little-endian, anti-OOM limits, and dynamic schema</p></a><a class="pkg-card" href="../flatbuffers/"><div class="pkg-card-top"><span class="pkg-name">flatbuffers</span><span class="pkg-ver">v0.1.0</span></div><p class="pkg-desc">Google FlatBuffers wire-compatible zero-alloc reader, Verifier, bottom-up FlatBufferBuilder with O(1) vtable dedup, and .fbs IDL parser</p></a></div>
+        <nav class="pager" aria-label="Adjacent packages"><a href="../modbus-wire/"><span class="pager-dir">Previous package</span><span class="pager-name">modbus-wire</span></a><a class="next" href="../safetensors/"><span class="pager-dir">Next package</span><span class="pager-name">safetensors</span></a></nav>
+      </section>
+    </div>
+    
+  </main>
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>
+        <strong>Blood-Libs</strong>: pure Blood (<span class="mono">caps: []</span>, 0 unsafe, freestanding <span class="mono">wasm32-unknown-unknown</span>) libraries.
+        <br>Updated 2027-01-01. Package license: MIT.
+      </div>
+      <div class="footer-links">
+        <a href="../">Catalog</a>
+        <a href="../benchmarks/" >Benchmarks</a>
+        <a href="./llms.txt">llms.txt</a>
+        <a href="https://github.com/Blood-Libs" rel="noopener">GitHub Org</a>
+      </div>
+    </div>
+  </footer>
+  <script src="./app.js" defer></script>
+</body>
+</html>

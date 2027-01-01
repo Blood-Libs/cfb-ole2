@@ -1,0 +1,26 @@
+# cfb-ole2 (Blood-Libs)
+
+> Pure-Blood (caps: [], 0 unsafe, freestanding wasm32) zero-alloc Microsoft Compound File Binary (MS-CFB / OLE2 v3 512B & v4 4096B) filesystem codec: FAT, DIFAT, MiniFAT, Red-Black UTF-16LE tree & writer
+
+- Version: v0.1.0
+- Package name: cfb_ole2
+- Install: `blood pkg add github:Blood-Libs/cfb-ole2@v0.1.0 --name cfb_ole2`
+- License: MIT
+- Purity: caps: [], 0 unsafe, freestanding wasm32-unknown-unknown
+- Category: Systems, Binaries & Infra
+- Repository: https://github.com/Blood-Libs/cfb-ole2
+- Docs: https://blood-libs.github.io/cfb-ole2/
+- Benchmarks: https://blood-libs.github.io/benchmarks/
+
+## Benchmark Summary (vs Rust 1.101, Ryzen 9 9950X3D)
+- Native x86_64: Blood 0.152 ms vs Rust 0.216 ms (1.42x Rust/Blood)
+- WASM32: Blood 0.155 ms (Rust N/A freestanding)
+- Native ELF: Blood 162.6 KiB vs Rust 378.5 KiB (-57%)
+- Peak RSS: Blood 1868 KiB vs Rust 2232 KiB (-16%)
+
+## Modules (5 source files, 4984 LOC, 8 pub fn)
+- `dir.blood` (1091 LOC, 6 pub fn, 7 pub types)
+- `error.blood` (73 LOC, 0 pub fn, 1 pub types)
+- `fat.blood` (1234 LOC, 0 pub fn, 2 pub types)
+- `header.blood` (389 LOC, 2 pub fn, 28 pub types)
+- `writer.blood` (766 LOC, 0 pub fn, 1 pub types)
